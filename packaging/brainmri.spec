@@ -31,7 +31,10 @@ a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
     pathex=[str(SRC)],
     datas=[(str(RES), "brainmri/resources")],
-    hiddenimports=["brainmri.__main__", "matplotlib.backends.backend_qtagg"],
+    # torchvision 0.29 loads its C++ ops from `_C_stable` dynamically; the PyInstaller contrib hook still names
+    # the old `_C`, so without this the extension is not bundled and importing torchvision fails
+    # ("operator torchvision::nms does not exist").
+    hiddenimports=["brainmri.__main__", "matplotlib.backends.backend_qtagg", "torchvision._C_stable"],
     excludes=["tkinter", "pandas", "scipy", "sklearn", "pytest", "IPython", "jupyter", "notebook",
               "torch.utils.tensorboard", "tensorboard", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore"],
     noarchive=False,

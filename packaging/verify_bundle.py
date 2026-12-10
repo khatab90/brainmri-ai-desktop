@@ -37,6 +37,9 @@ def main() -> int:
                       "history.csv")]:
         if not (res / rel).is_file():
             problems.append(f"missing resource {rel}")
+    # torchvision registers its operators at import time and fails without its C++ extension.
+    if not list((internal / "torchvision").glob("_C_stable*")):
+        problems.append("torchvision C++ extension _C_stable not bundled")
     lic = root / "licenses"
     for pattern in ("INDEX.md", "Python-[0-9]*/LICENSE.txt", "PySide6_Essentials-*/lgpl-3.0.txt",
                     "PySide6_Essentials-*/gpl-3.0.txt", "shiboken6-*/lgpl-3.0.txt", "shiboken6-*/gpl-3.0.txt",
