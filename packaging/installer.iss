@@ -31,9 +31,12 @@ OutputBaseFilename=BrainMRI-AI-{#AppVersion}-win64-setup
 SetupIconFile=..\src\brainmri\resources\icons\app.ico
 UninstallDisplayIcon={app}\BrainMRI-AI.exe
 UninstallDisplayName=BrainMRI AI {#AppVersion}
-Compression=lzma2/ultra64
+; The ~0.8 GB bundle exceeds what the 32-bit compiler can address with large LZMA dictionaries, so compression
+; runs in Inno Setup's separate (64-bit on 64-bit Windows) compressor process.
+Compression=lzma2/max
 SolidCompression=yes
-LZMANumBlockThreads=4
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=2
 WizardStyle=modern
 CloseApplications=yes
 
