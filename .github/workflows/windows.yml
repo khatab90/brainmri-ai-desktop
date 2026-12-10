@@ -1,0 +1,159 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  PYTHONUTF8: "1"
+  UV_PYTHON: "3.13"
+
+jobs:
+  build:
+    name: Test, package and verify (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Assemble and verify model files
+        run: python tools/assemble_models.py
+
+      - name: Install pinned dependencies (uv.lock)
+        run: uv sync --frozen --group build
+
+      - name: Lint
+        run: uv run ruff check src tests tools packaging
+
+      - name: Tests (real models, CPU)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run pytest -q -rs --junitxml=test-results.xml
+
+      - name: Package with PyInstaller (one-folder)
+        run: |
+          uv run pyinstaller packaging/brainmri.spec --noconfirm --distpath dist --workpath build
+          uv run python packaging/collect_licenses.py dist/BrainMRI-AI/licenses
+
+      - name: Verify bundle contents
+        run: uv run python packaging/verify_bundle.py dist/BrainMRI-AI
+
+      - name: Self-test of the packaged executable
+        run: |
+          $p = Start-Process -FilePath dist\BrainMRI-AI\BrainMRI-AI.exe -ArgumentList '--self-test', "$PWD\selftest-bundle.json" -Wait -PassThru
+          Write-Host "exit code: $($p.ExitCode)"
+          uv run python packaging/check_selftest.py selftest-bundle.json tests/golden/phantom_outputs.json
+          if ($LASTEXITCODE -ne 0 -or $p.ExitCode -ne 0) { exit 1 }
+
+      - name: UI smoke test of the packaged executable (screenshots)
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $env:BRAINMRI_DATA_DIR = "$PWD\smoke-userdata"
+          $p = Start-Process -FilePath dist\BrainMRI-AI\BrainMRI-AI.exe -ArgumentList '--smoke-ui', "$PWD\smoke" -Wait -PassThru
+          Write-Host "exit code: $($p.ExitCode)"
+          if (Test-Path smoke\smoke.json) { Get-Content smoke\smoke.json }
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Build installer (Inno Setup)
+        run: |
+          $version = (uv run python -c "import sys; sys.path.insert(0,'src'); import brainmri; print(brainmri.__version__)").Trim()
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$PWD\dist\BrainMRI-AI" "/DOutputDir=$PWD\release" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Install silently, self-test the installed app, uninstall
+        run: |
+          $setup = Get-ChildItem release\BrainMRI-AI-*-setup.exe | Select-Object -First 1
+          $dir = "$env:RUNNER_TEMP\BrainMRI-AI-install"
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Host "installer exit $($p.ExitCode)"; exit 1 }
+          $p = Start-Process -FilePath "$dir\BrainMRI-AI.exe" -ArgumentList '--self-test', "$PWD\selftest-installed.json" -Wait -PassThru
+          uv run python packaging/check_selftest.py selftest-installed.json tests/golden/phantom_outputs.json
+          if ($LASTEXITCODE -ne 0 -or $p.ExitCode -ne 0) { exit 1 }
+          $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path "$dir\BrainMRI-AI.exe") { Write-Host "uninstall left the executable behind"; exit 1 }
+
+      - name: Portable package and checksums
+        run: |
+          Compress-Archive -Path dist\BrainMRI-AI -DestinationPath "release\BrainMRI-AI-$env:VERSION-win64-portable.zip" -CompressionLevel Optimal
+          Push-Location release
+          Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+          Get-ChildItem | Format-Table Name, Length
+          Pop-Location
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-reports
+          path: |
+            test-results.xml
+            selftest-*.json
+            smoke/
+          if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+
+      - name: Verify checksums before publishing
+        working-directory: release
+        run: sha256sum -c SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: BrainMRI AI ${{ github.ref_name }}
+          body_path: docs/releases/${{ github.ref_name }}.md
+          files: release/*
+          fail_on_unmatched_files: true
+
+      - name: Download published assets and verify checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir verify && cd verify
+          gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}"
+          ls -l
+          sha256sum -c SHA256SUMS.txt

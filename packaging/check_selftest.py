@@ -1,0 +1,34 @@
+"""Validate a --self-test JSON report and compare its phantom outputs with the golden values.
+
+    python packaging/check_selftest.py selftest.json tests/golden/phantom_outputs.json
+"""
+from __future__ import annotations
+
+import json
+import sys
+
+TOL = 1e-4
+
+
+def main() -> int:
+    report = json.loads(open(sys.argv[1], encoding="utf-8").read())
+    golden = json.loads(open(sys.argv[2], encoding="utf-8").read())["phantom"]
+    ok = bool(report.get("ok"))
+    for name, c in report["checks"].items():
+        print(f"{'PASS' if c['ok'] else 'FAIL'} {name}: {c.get('detail', c.get('error'))}")
+    for key, g in golden.items():
+        got = report["phantom"].get(key, {}).get("probabilities")
+        if got is None:
+            print(f"FAIL {key}: no phantom output")
+            ok = False
+            continue
+        diff = max(abs(a - b) for a, b in zip(got, g["probabilities"], strict=True))
+        good = diff <= TOL
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'} golden {key}: max |dp| = {diff:.2e} (tolerance {TOL})")
+    print("self-test:", "PASSED" if ok else "FAILED", f"({report.get('platform')}, frozen={report.get('frozen')})")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

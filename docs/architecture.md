@@ -1,56 +1,171 @@
 # BrainMRI AI — Architecture
 
-Date: 2026-12-10
+Version 0.1.0 · 2026-12-10
 
 ## 1. Overview
-<!-- Delivery form (web/desktop/mobile/API/CLI), main components, one paragraph. -->
 
-```mermaid
-flowchart LR
-  user[User] --> ui[UI]
-  ui --> api[Service]
-  api --> db[(Database)]
+A single-process Python desktop application. The UI (PySide6) never touches PyTorch directly: it calls
+application services, which orchestrate a UI-independent core. Long-running work runs on a background worker
+thread; results come back through Qt signals.
+
+```
+┌────────────────────────── Presentation (brainmri.ui) ──────────────────────────┐
+│ MainWindow · sidebar navigation · pages (Dashboard, Analysis, Results,          │
+│ Explainability, Comparison, Evaluation, History, About) · charts · worker      │
+└───────────────▲───────────────────────────────────────────────┬────────────────┘
+                │ Qt signals (results / errors / progress)       │ calls
+┌───────────────┴──────────── Services (brainmri.services) ──────▼────────────────┐
+│ AnalysisService: open → analyze (both models) → Grad-CAM → save/reopen          │
+│ report.write_pdf_report (QTextDocument → QPdfWriter)                            │
+└───────▲──────────────────────────▲──────────────────────────▲──────────────────┘
+        │                          │                          │
+┌───────┴──────── Core (brainmri.core) ─────────────┐ ┌───────┴── Storage ───────┐
+│ preprocessing  · models (registry, integrity)      │ │ HistoryStore (SQLite +    │
+│ inference      · gradcam   · metrics · evaluation  │ │ per-analysis folder)      │
+│ device         · labels    · visualization          │ └───────────────────────────┘
+└────────────────────────────────────────────────────┘
+Resources (read-only): models/*.safetensors + manifest.json, evaluation/* (original artifacts), icons
+User data: %LOCALAPPDATA%\BrainMRI-AI\ (history.sqlite3, analyses\, logs\)
 ```
 
 ## 2. Technology stack
-| Layer | Choice | Version | Reason |
-|---|---|---|---|
+
+| Concern | Choice |
+|---|---|
+| Language / runtime | Python 3.13 (same as training) |
+| Deep learning | PyTorch 2.14.1 (CPU wheels in the Windows build), torchvision 0.29.1, timm 1.0.31 (exact training version) |
+| Weights format | safetensors (lossless conversion of the original `best.pt`) |
+| UI | PySide6-Essentials 6.12 (Qt 6), matplotlib (QtAgg canvas) for charts, QtSvg icons |
+| Storage | SQLite (stdlib `sqlite3`) |
+| PDF | Qt `QTextDocument` + `QPdfWriter` (no extra dependency) |
+| Packaging | PyInstaller 6 one-folder + Inno Setup 6 installer, built on GitHub Actions `windows-2022` |
+| Dependency management | uv with `uv.lock` (Windows x64 + Linux x64 resolved) |
 
 ## 3. Components and interfaces
-| Component | Responsibility | Interface | Owner directory |
-|---|---|---|---|
+
+| Module | Responsibility | Key interface |
+|---|---|---|
+| `core.labels` | Class order (training order) and display names | `CLASSES`, `display_name()` |
+| `core.preprocessing` | Validation; exact training preprocessing | `load_image(path) -> LoadedImage`, `to_model_input(gray256, size, mean, std)` |
+| `core.model_specs` | Architecture tags, roles, Grad-CAM layers | `MODEL_SPECS`, `PRIMARY_KEY`, `BASELINE_KEY` |
+| `core.models` | Manifest, SHA-256 check, metadata check, strict load, per-device cache | `ModelRegistry.get(key, device)` |
+| `core.device` | CUDA/CPU selection | `resolve_device(pref) -> DeviceInfo` |
+| `core.inference` | Softmax prediction, timing | `predict(model, gray256) -> Prediction` |
+| `core.gradcam` | Hook-based Grad-CAM, geometry mapping, overlays | `compute_gradcam(model, gray256, target)` |
+| `core.metrics` | Accuracy, P/R/F1, confusion matrix, ROC/AUC OvR, McNemar (NumPy) | `classification_metrics(y, probs, names)` |
+| `core.evaluation` | Loads original artifacts, recomputes and cross-checks metrics | `load_evaluation_bundle(dir)` |
+| `storage.history` | SQLite schema + migrations, files per analysis | `HistoryStore` |
+| `services.analysis` | Workflow orchestration used by the UI | `AnalysisService` |
+| `services.report` | PDF report | `write_pdf_report(path, result, service, bundle)` |
+| `selftest` | Headless verification of a build | `--self-test out.json` |
+| `ui.*` | Windows, pages, widgets, theme, background worker | `__main__.main()` |
+
+### Preprocessing (identical to training)
+
+1. Decode, EXIF-orient, convert to 8-bit grayscale (`to_gray`: 16-bit → 0.5/99.5 percentile window; alpha
+   composited on black; colour → luminance, flagged).
+2. Centre on a black square canvas of side max(w, h); Lanczos-resize to 256×256 (`square_resize`) — this is
+   exactly the `cache_256.zip` representation the models were trained and evaluated on.
+3. `torchvision.transforms.v2.Resize(224, antialias=True)` on the uint8 tensor.
+4. ÷255, replicate to 3 channels, normalise with the checkpoint's mean/std (ImageNet).
+
+### Grad-CAM
+
+Forward hook on the target layer stores activations A and registers a tensor hook for ∂y_c/∂A. Weights are
+spatial means of the gradients; map = ReLU(Σ_c w_c A_c), bilinearly upsampled to 224 px, min-max normalised;
+all-zero maps are flagged as uniform. Target layers: ConvNeXt V2 `stages[3]` (768×7×7), ResNet-50 `layer4`
+(2048×7×7) — the same layers as the original project. To overlay on the original image the map is scaled to the
+padded square and the padding is cropped away.
 
 ## 4. Data model
-<!-- Entities, relationships, constraints, indexes; ER diagram for non-trivial schemas. -->
+
+`analyses` table (schema version 1, `schema_version` table drives migrations): id, created_at (UTC ISO 8601),
+image_name, image_path (reference only), image_sha256, image_width/height, primary_model, predicted_class
+(CHECK in the 4 classes), confidence (CHECK 0–1), device, inference_ms, predictions (JSON of both models),
+warnings (JSON), gradcam_target, gradcam_file, input_file, note. Indexes on created_at and predicted_class.
+Each analysis has a folder `analyses/NNNNNN/` with `input_256.png` (lossless model input, so a reopened analysis
+is re-explained exactly) and the Grad-CAM overlay PNG. Original images are never copied.
 
 ## 5. Security model
-- Authentication:
-- Roles and permissions matrix:
 
-| Action | Anonymous | User | Admin |
-|---|---|---|---|
-
-- Trust boundaries and validation points:
-- Secrets and configuration:
-- Threats considered and mitigations:
+- Fully offline; no network calls (`HF_HUB_OFFLINE=1`, `pretrained=False`); no telemetry.
+- The original `.pt` checkpoints are pickles that require `weights_only=False` (arbitrary code execution); the app
+  never unpickles. Weights are stored as safetensors and verified by size + SHA-256 + metadata before loading.
+- Untrusted input = user-selected images: extension allow-list, format allow-list after decoding (PNG/JPEG/BMP),
+  64 MB file limit, 40 MP pixel limit (decompression bombs), `verify()` before `load()`.
+- SQLite access uses parameters only; LIKE wildcards are escaped; file names inside analysis folders are
+  validated against path traversal.
+- Data stays in the user's profile directory; logs contain file names but no image content.
 
 ## 6. Cross-cutting concerns
-- Configuration:
-- Error handling:
-- Logging:
-- Accessibility / i18n:
+
+- **Errors:** domain errors (`BrainMRIError` subclasses) carry user-presentable messages; unexpected exceptions are
+  logged with traceback and shown with the log location; a global `sys.excepthook` catches the rest.
+- **Logging:** rotating file `logs/brainmri.log` (2 MB × 4) plus stderr when present.
+- **Threading:** a single background worker thread executes torch work sequentially (models are not re-entrant);
+  the registry is lock-protected; workers are stopped and joined on exit.
+- **Configuration:** `BRAINMRI_DATA_DIR`, `BRAINMRI_MODELS_DIR`, `BRAINMRI_RESOURCES_DIR` (testing/portable use);
+  device preference persisted with `QSettings`.
 
 ## 7. Testing strategy
-| Level | Scope | Tooling |
-|---|---|---|
+
+| Layer | Tests |
+|---|---|
+| Unit | preprocessing/validation, metrics vs scikit-learn & SciPy, history store, Grad-CAM geometry, mock-model Grad-CAM (labelled mock) |
+| Integration (real weights) | strict loading, metadata, integrity failures, inference shape/probabilities, golden phantom outputs, Grad-CAM on both architectures, analysis→save→reopen, PDF content, self-test |
+| Dataset reproduction | re-run both models on the 1,042 original test images (needs the private cache; run in the factory session) |
+| UI (pytest-qt) | navigation, layouts at minimum size, full workflow, invalid input |
+| Packaged app (Windows CI) | bundle verification, `--self-test` with golden comparison, `--smoke-ui` screenshots, silent install/uninstall |
 
 ## 8. Build, packaging, and deployment
-| Artifact | Platform | Built where | Verification |
-|---|---|---|---|
+
+`tools/assemble_models.py` rebuilds the model files from `models/parts/` (45 MB parts, because GitHub rejects
+files > 100 MB) and verifies their SHA-256. `.github/workflows/windows.yml` on `windows-2022`: `uv sync --frozen`,
+ruff, pytest, PyInstaller (`packaging/brainmri.spec`), license collection, bundle verification, packaged self-test
+and UI smoke test, Inno Setup installer, silent install + self-test + uninstall, portable ZIP, `SHA256SUMS.txt`.
+On a `v*` tag a second job verifies the checksums, publishes the GitHub release and re-downloads every asset to
+verify it again.
 
 ## 9. Architecture decision records
-### ADR-1: <decision>
-- Context:
-- Decision:
-- Alternatives considered:
-- Consequences:
+
+### ADR-1: Python + PySide6 + PyTorch
+The models are PyTorch/timm; reproducing inference faithfully requires the same framework and library versions.
+PySide6 gives native Windows widgets, high-DPI support and Qt's PDF/SVG engines without extra dependencies.
+Alternatives (ONNX Runtime + .NET/Tauri) would add a conversion step whose numerics must be re-validated and would
+make Grad-CAM (needs gradients) much harder. Cost: a larger installer.
+
+### ADR-2: Exact training versions (Python 3.13, torch 2.14.1, timm 1.0.31)
+Same versions as `outputs/logs/environment.json` of the training run, to remove library drift as a variable.
+
+### ADR-3: safetensors instead of the original pickled checkpoints
+`best.pt` requires `torch.load(weights_only=False)` (it contains numpy scalars), which can execute code. The
+state_dicts were converted losslessly (bit-identical round trip for all 200 / 320 tensors) with the metadata
+(timm tag, classes, mean/std, image size, epoch, split hash, original checkpoint SHA-256) in the safetensors header.
+
+### ADR-4: Model files in Git as < 50 MB parts
+The ConvNeXt file is 111.5 MB (> GitHub's 100 MB limit). Splitting into parts keeps the repository self-contained
+(the CI build needs no external storage or secrets) without Git LFS quotas. `assemble_models.py` verifies SHA-256.
+
+### ADR-5: Metrics recomputed from the original per-image test predictions
+The application ships the original `test_predictions.csv` (softmax per test image) instead of dataset images and
+recomputes all metrics at runtime with a NumPy implementation validated against scikit-learn, cross-checking them
+against the saved `test_metrics.json`. The predictions themselves were reproduced from the bundled weights on the
+original test images (1,042/1,042 identical labels, identical confusion matrices) in the factory session. Bootstrap
+CIs are displayed from the saved files and labelled as such. scikit-learn/SciPy (~150 MB) are not bundled.
+
+### ADR-6: FP32 inference
+The original evaluation used FP16 autocast on a T4. The app uses FP32 (CPU-friendly, more precise). Measured
+effect on the test set: identical predicted labels; mean |Δp| 4e-5 (ConvNeXt) and 3e-4 (ResNet-50). Emulating FP16
+autocast reduces the ResNet-50 maximum deviation from 5.5e-2 to 2.6e-3, confirming precision as the only source.
+
+### ADR-7: CPU PyTorch in the Windows build; CUDA when available from source
+CUDA-enabled PyTorch adds > 2 GB. The app detects CUDA at runtime and uses it when present (from-source installs
+with a CUDA build); the packaged build runs on any x64 CPU.
+
+### ADR-8: PyInstaller one-folder + Inno Setup
+One-folder starts faster and is more robust than one-file (no extraction of ~1 GB to a temp dir) and keeps the
+LGPL Qt libraries replaceable. Inno Setup provides a per-user installer (no admin rights) with uninstaller.
+
+### ADR-9: Local SQLite history storing only derived 256 px inputs
+Enables exact reopening/re-explaining while avoiding copies of large original images; originals are referenced by
+path and SHA-256 (full-resolution overlays are used only if the original still exists unchanged).

@@ -1,0 +1,23 @@
+BrainMRI AI - license and use notice
+
+RESEARCH AND EDUCATION USE ONLY. BrainMRI AI is not a medical device and has not been clinically
+validated. Its outputs are model predictions, not diagnoses. Do not use it to make clinical decisions.
+Confidence scores are not calibrated clinical probabilities, and Grad-CAM maps do not prove the
+model's reasoning. The models may fail on images from other scanners, protocols or populations.
+
+Application source code: MIT License (see LICENSE in the installation folder).
+
+Bundled model weights (NON-COMMERCIAL):
+- ConvNeXt V2 Tiny (primary model) was fine-tuned from Meta's ConvNeXt V2 ImageNet weights, which are
+  licensed under Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0). The fine-tuned
+  weights are distributed under CC BY-NC 4.0: commercial use is not permitted.
+- ResNet-50 (baseline) was fine-tuned from torchvision ImageNet weights (BSD 3-Clause).
+- Both were trained on public Kaggle brain MRI datasets: masoudnickparvar/brain-tumor-mri-dataset
+  (CC BY 4.0) and two datasets by iashiqul whose license is not stated.
+See MODEL_LICENSE.md for attribution details.
+
+Third-party software: PyTorch, torchvision, timm, Qt for Python (PySide6, LGPL-3.0), matplotlib,
+NumPy, Pillow, safetensors and their dependencies. Their licenses are in the "licenses" folder;
+see THIRD_PARTY_NOTICES.md.
+
+By installing you confirm that you will use the software for non-commercial research or education.
