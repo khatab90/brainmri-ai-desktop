@@ -14,7 +14,11 @@ TOL = 1e-4
 def main() -> int:
     report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     golden = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["phantom"]
-    ok = bool(report.get("ok"))
+    ok = bool(report.get("ok")) and bool(report.get("finished"))
+    if not report.get("finished"):
+        print(f"FAIL self-test did not finish (last check started: {report.get('running')})")
+    for message in report.get("qt_messages", []):
+        print(f"Qt: {message}")
     for name, c in report["checks"].items():
         print(f"{'PASS' if c['ok'] else 'FAIL'} {name}: {c.get('detail', c.get('error'))}")
     for key, g in golden.items():

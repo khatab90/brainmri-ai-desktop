@@ -56,21 +56,25 @@ jobs:
       - name: Verify bundle contents
         run: uv run python packaging/verify_bundle.py dist/BrainMRI-AI
 
+      # Every packaged program runs through run_exe.ps1: a time limit, and a screenshot if something hangs.
       - name: Self-test of the packaged executable
+        timeout-minutes: 15
         run: |
-          $p = Start-Process -FilePath dist\BrainMRI-AI\BrainMRI-AI.exe -ArgumentList '--self-test', "$PWD\selftest-bundle.json" -Wait -PassThru
-          Write-Host "exit code: $($p.ExitCode)"
-          uv run python packaging/check_selftest.py selftest-bundle.json tests/golden/phantom_outputs.json
-          if ($LASTEXITCODE -ne 0 -or $p.ExitCode -ne 0) { exit 1 }
+          ./packaging/run_exe.ps1 -Exe dist\BrainMRI-AI\BrainMRI-AI.exe -Arguments '--self-test', "$PWD\selftest-bundle.json" -TimeoutSeconds 600 -EvidenceDir evidence\selftest-bundle
+          $code = $LASTEXITCODE
+          if (Test-Path selftest-bundle.json) { uv run python packaging/check_selftest.py selftest-bundle.json tests/golden/phantom_outputs.json } else { Write-Host "no self-test report" }
+          if ($LASTEXITCODE -ne 0 -or $code -ne 0) { exit 1 }
 
       - name: UI smoke test of the packaged executable (screenshots)
+        timeout-minutes: 15
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
           $env:BRAINMRI_DATA_DIR = "$PWD\smoke-userdata"
-          $p = Start-Process -FilePath dist\BrainMRI-AI\BrainMRI-AI.exe -ArgumentList '--smoke-ui', "$PWD\smoke" -Wait -PassThru
-          Write-Host "exit code: $($p.ExitCode)"
+          ./packaging/run_exe.ps1 -Exe dist\BrainMRI-AI\BrainMRI-AI.exe -Arguments '--smoke-ui', "$PWD\smoke" -TimeoutSeconds 600 -EvidenceDir evidence\smoke
+          $code = $LASTEXITCODE
           if (Test-Path smoke\smoke.json) { Get-Content smoke\smoke.json }
-          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path smoke-userdata\logs) { Copy-Item -Recurse smoke-userdata\logs evidence\smoke-logs }
+          if ($code -ne 0) { exit 1 }
 
       - name: Build installer (Inno Setup)
         run: |
@@ -82,15 +86,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Install silently, self-test the installed app, uninstall
+        timeout-minutes: 30
         run: |
           $setup = Get-ChildItem release\BrainMRI-AI-*-setup.exe | Select-Object -First 1
           $dir = "$env:RUNNER_TEMP\BrainMRI-AI-install"
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Host "installer exit $($p.ExitCode)"; exit 1 }
-          $p = Start-Process -FilePath "$dir\BrainMRI-AI.exe" -ArgumentList '--self-test', "$PWD\selftest-installed.json" -Wait -PassThru
-          uv run python packaging/check_selftest.py selftest-installed.json tests/golden/phantom_outputs.json
-          if ($LASTEXITCODE -ne 0 -or $p.ExitCode -ne 0) { exit 1 }
-          $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          ./packaging/run_exe.ps1 -Exe $setup.FullName -Arguments '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir" -TimeoutSeconds 600 -EvidenceDir evidence\install
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./packaging/run_exe.ps1 -Exe "$dir\BrainMRI-AI.exe" -Arguments '--self-test', "$PWD\selftest-installed.json" -TimeoutSeconds 600 -EvidenceDir evidence\selftest-installed
+          $code = $LASTEXITCODE
+          if (Test-Path selftest-installed.json) { uv run python packaging/check_selftest.py selftest-installed.json tests/golden/phantom_outputs.json } else { Write-Host "no self-test report" }
+          if ($LASTEXITCODE -ne 0 -or $code -ne 0) { exit 1 }
+          ./packaging/run_exe.ps1 -Exe "$dir\unins000.exe" -Arguments '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -TimeoutSeconds 300 -EvidenceDir evidence\uninstall
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           Start-Sleep -Seconds 5
           if (Test-Path "$dir\BrainMRI-AI.exe") { Write-Host "uninstall left the executable behind"; exit 1 }
 
@@ -120,6 +127,7 @@ jobs:
             test-results.xml
             selftest-*.json
             smoke/
+            evidence/
           if-no-files-found: ignore
 
   release:

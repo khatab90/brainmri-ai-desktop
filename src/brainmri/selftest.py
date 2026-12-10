@@ -42,16 +42,36 @@ def run_self_test(out: Path | None = None) -> int:
     use_headless_platform()
     from brainmri import __version__
     report: dict = {"version": __version__, "python": sys.version.split()[0], "platform": platform.platform(),
-                    "frozen": bool(getattr(sys, "frozen", False)), "checks": {}, "phantom": {}}
+                    "frozen": bool(getattr(sys, "frozen", False)), "ok": False, "finished": False,
+                    "checks": {}, "phantom": {}, "qt_messages": []}
     checks = report["checks"]
 
+    def write_report() -> str:
+        text = json.dumps(report, indent=2)
+        if out:
+            Path(out).write_text(text, encoding="utf-8")
+        return text
+
+    def on_qt_message(kind, _context, message) -> None:
+        # Replaces Qt's default handler, which in a windowed Windows build shows a modal dialog for fatal
+        # errors (e.g. an unloadable platform plugin) and would block an unattended run forever.
+        report["qt_messages"].append(f"{getattr(kind, 'name', kind)}: {message}")
+        if kind == QtMsgType.QtFatalMsg:
+            write_report()   # Qt aborts the process when this handler returns
+
+    from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+    previous_handler = qInstallMessageHandler(on_qt_message)
+
     def check(name, fn):
+        report["running"] = name
+        write_report()   # if the process dies or hangs, the report shows how far it got
         t0 = time.perf_counter()
         try:
             detail = fn()
             checks[name] = {"ok": True, "seconds": round(time.perf_counter() - t0, 3), "detail": detail}
         except Exception as e:  # noqa: BLE001 - every failure is recorded, not raised
             checks[name] = {"ok": False, "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
+        del report["running"]
 
     import torch
 
@@ -117,9 +137,9 @@ def run_self_test(out: Path | None = None) -> int:
     check("history_and_report", history_and_report)
 
     report["ok"] = all(c["ok"] for c in checks.values())
-    text = json.dumps(report, indent=2)
-    if out:
-        Path(out).write_text(text, encoding="utf-8")
+    report["finished"] = True
+    text = write_report()
+    qInstallMessageHandler(previous_handler)
     if sys.stdout is not None:
         print(text)
     return 0 if report["ok"] else 1
