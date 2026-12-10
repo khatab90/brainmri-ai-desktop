@@ -27,10 +27,13 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.11.32"
           enable-cache: true
 
       - name: Assemble and verify model files
@@ -76,7 +79,7 @@ jobs:
           $version = (uv run python -c "import sys; sys.path.insert(0,'src'); import brainmri; print(brainmri.__version__)").Trim()
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { choco install innosetup --version 6.7.1 --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$PWD\dist\BrainMRI-AI" "/DOutputDir=$PWD\release" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -104,14 +107,14 @@ jobs:
           Get-ChildItem | Format-Table Name, Length
           Pop-Location
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows-release
           path: release/
           if-no-files-found: error
           compression-level: 0
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: verification-reports
@@ -129,11 +132,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           sparse-checkout: docs/releases
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: windows-release
           path: release
@@ -142,7 +146,14 @@ jobs:
         working-directory: release
         run: sha256sum -c SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@v2
+      - name: Check release notes exist for the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected tag format: $TAG"; exit 1; }
+          test -f "docs/releases/$TAG.md"
+
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           name: BrainMRI AI ${{ github.ref_name }}
           body_path: docs/releases/${{ github.ref_name }}.md
@@ -152,8 +163,10 @@ jobs:
       - name: Download published assets and verify checksums
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir verify && cd verify
-          gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}"
+          gh release download "$TAG" --repo "$REPO"
           ls -l
           sha256sum -c SHA256SUMS.txt

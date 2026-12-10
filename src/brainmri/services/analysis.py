@@ -15,7 +15,7 @@ from brainmri.core.inference import Prediction, predict
 from brainmri.core.labels import CLASSES, display_name
 from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
 from brainmri.core.models import ModelRegistry
-from brainmri.core.preprocessing import LoadedImage, from_gray256, load_image
+from brainmri.core.preprocessing import LoadedImage, from_gray256, load_gray_original, load_image
 from brainmri.core.visualization import gradcam_figure_png, png_bytes, read_png_gray
 from brainmri.storage.history import HistoryRecord, HistoryStore
 
@@ -89,8 +89,8 @@ class AnalysisService:
         result = AnalysisResult(image=image, predictions=preds,
                                 created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"))
         self.gradcam(result, PRIMARY_KEY, preds[PRIMARY_KEY].predicted_index)
-        log.info("Analysed %s: %s %.3f (%.0f ms)", image.file_name, preds[PRIMARY_KEY].predicted_class,
-                 preds[PRIMARY_KEY].confidence, preds[PRIMARY_KEY].inference_ms)
+        log.info("Analysed image sha256 %s…: %s %.3f (%.0f ms)", image.file_sha256[:12],
+                 preds[PRIMARY_KEY].predicted_class, preds[PRIMARY_KEY].confidence, preds[PRIMARY_KEY].inference_ms)
         return result
 
     def gradcam(self, result: AnalysisResult, model_key: str, target: int) -> GradCamResult:
@@ -106,24 +106,11 @@ class AnalysisService:
         return overlay(result.image.gray256, cam.cam, alpha=alpha)
 
     @staticmethod
-    def original_gray(result: AnalysisResult) -> np.ndarray | None:
-        """Grayscale original at full resolution if the file is still available and unchanged."""
-        path = result.image.path
-        if path is None or not Path(path).is_file():
+    def original_gray(result: AnalysisResult, max_side: int = 2048) -> np.ndarray | None:
+        """Grayscale original for display (downscaled to ``max_side``) if the file still exists unchanged."""
+        if result.image.path is None:
             return None
-        try:
-            again = load_image(path)
-        except Exception:  # noqa: BLE001 - original moved/changed: fall back to the stored input
-            return None
-        if again.file_sha256 != result.image.file_sha256:
-            return None
-        from PIL import Image, ImageOps
-
-        from brainmri.core.preprocessing import to_gray
-        with Image.open(path) as im:
-            im.load()
-            gray, _ = to_gray(ImageOps.exif_transpose(im))
-        return np.asarray(gray, dtype=np.uint8)
+        return load_gray_original(result.image.path, result.image.file_sha256, max_side)
 
     @staticmethod
     def overlay_on_original(gray_original: np.ndarray, cam: GradCamResult, alpha: float = 0.4) -> np.ndarray:
@@ -166,6 +153,8 @@ class AnalysisService:
 
     def result_from_record(self, rec: HistoryRecord) -> AnalysisResult:
         folder = self.history.folder(rec.id)
+        if Path(rec.input_file).name != rec.input_file:
+            raise HistoryError(f"Analysis #{rec.id} has an invalid stored file name.")
         try:
             gray = read_png_gray((folder / rec.input_file).read_bytes())
         except OSError as e:

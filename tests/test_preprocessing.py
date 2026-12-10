@@ -106,11 +106,11 @@ def test_unsupported_extension(tmp_path):
 def test_disguised_unsupported_format_is_refused():
     buf = io.BytesIO()
     Image.fromarray(_noise(64, 64)).save(buf, "GIF")
-    with pytest.raises(ImageValidationError, match="supported formats"):
+    with pytest.raises(ImageValidationError, match="not a readable PNG, JPEG or BMP"):
         load_image_bytes(buf.getvalue(), "x.png")
 
 
-@pytest.mark.parametrize("data,match", [(b"", "empty"), (b"not an image at all" * 10, "not a readable image")])
+@pytest.mark.parametrize("data,match", [(b"", "empty"), (b"not an image at all" * 10, "not a readable PNG")])
 def test_garbage_is_refused(data, match):
     with pytest.raises(ImageValidationError, match=match):
         load_image_bytes(data, "bad.png")
@@ -162,3 +162,28 @@ def test_from_gray256_validates_shape():
     with pytest.raises(ImageValidationError):
         from_gray256(np.zeros((10, 10), np.uint8))
     assert from_gray256(_noise(256, 256)).gray256.shape == (256, 256)
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "EPS"])
+def test_disguised_formats_never_reach_other_decoders(monkeypatch, fmt):
+    """Regression (security review M1): non-allowed decoders must not run on disguised content."""
+    from PIL import EpsImagePlugin, TiffImagePlugin
+    calls = []
+    monkeypatch.setattr(EpsImagePlugin, "Ghostscript", lambda *a, **k: calls.append("gs"))
+    monkeypatch.setattr(TiffImagePlugin.TiffImageFile, "_open", lambda self: calls.append("tiff"))
+    if fmt == "TIFF":
+        buf = io.BytesIO()
+        Image.fromarray(_noise(64, 64)).save(buf, "TIFF")
+        data = buf.getvalue()
+    else:
+        data = (b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 64 64\n"
+                b"newpath 0 0 moveto 64 64 lineto stroke showpage\n%%EOF\n")
+    with pytest.raises(ImageValidationError, match="not a readable PNG, JPEG or BMP"):
+        load_image_bytes(data, "scan.png")
+    assert calls == []
+
+
+def test_extreme_aspect_ratio_is_refused():
+    """Regression (security review L1): the padded square must stay bounded."""
+    with pytest.raises(ImageValidationError, match="per side"):
+        load_image_bytes(_png(np.zeros((40, 9000), np.uint8) + _noise(40, 9000) // 2), "wide.png")

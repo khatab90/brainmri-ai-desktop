@@ -91,11 +91,20 @@ is re-explained exactly) and the Grad-CAM overlay PNG. Original images are never
 - Fully offline; no network calls (`HF_HUB_OFFLINE=1`, `pretrained=False`); no telemetry.
 - The original `.pt` checkpoints are pickles that require `weights_only=False` (arbitrary code execution); the app
   never unpickles. Weights are stored as safetensors and verified by size + SHA-256 + metadata before loading.
-- Untrusted input = user-selected images: extension allow-list, format allow-list after decoding (PNG/JPEG/BMP),
-  64 MB file limit, 40 MP pixel limit (decompression bombs), `verify()` before `load()`.
+- Untrusted input = user-selected images: extension allow-list; only the PNG, JPEG and BMP decoders may run
+  (`Image.open(formats=...)`, so a disguised TIFF/EPS/... never reaches another decoder); 64 MB file limit,
+  25 MP and 8,192 px-per-side limits (decompression bombs, bounded padding); `verify()` before `load()`.
+- File names and error messages are untrusted text: escaped before they enter rich-text labels; dialogs and the
+  status bar render plain text; labels never open links.
+- The Grad-CAM upsampling to the original resolution is separable, so memory stays proportional to the image.
 - SQLite access uses parameters only; LIKE wildcards are escaped; file names inside analysis folders are
   validated against path traversal.
-- Data stays in the user's profile directory; logs contain file names but no image content.
+- Data stays in the user's profile directory (see README "Data stored on your computer"); log lines identify
+  images by a SHA-256 prefix, and only error messages about unreadable files contain a file name.
+- `tools/convert_checkpoint.py` (maintainer only) unpickles a checkpoint only if its SHA-256 matches the
+  manifest, unless `--new-checkpoint` is given.
+- CI: third-party actions pinned to commit SHAs, `persist-credentials: false`, tag names passed through the
+  environment, release job is the only one with `contents: write`.
 
 ## 6. Cross-cutting concerns
 

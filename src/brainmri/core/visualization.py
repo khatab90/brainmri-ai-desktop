@@ -19,7 +19,7 @@ def png_bytes(arr: np.ndarray) -> bytes:
 
 
 def read_png_gray(data: bytes) -> np.ndarray:
-    with Image.open(io.BytesIO(data)) as im:
+    with Image.open(io.BytesIO(data), formats=("PNG",)) as im:
         return np.asarray(im.convert("L"), dtype=np.uint8).copy()
 
 

@@ -14,6 +14,7 @@ from brainmri.core.errors import ReportError
 from brainmri.core.evaluation import EvaluationBundle
 from brainmri.core.gradcam import overlay
 from brainmri.core.labels import CLASSES, display_name
+from brainmri.core.metrics import SIGNIFICANCE_LEVEL
 from brainmri.core.model_specs import MODEL_SPECS, PRIMARY_KEY
 from brainmri.services.analysis import AnalysisResult, AnalysisService
 
@@ -140,9 +141,11 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, evaluati
             parts.append(f"<tr><td>{_e(MODEL_SPECS[key].display_name)}</td><td>{m.accuracy:.4f}</td>"
                          f"<td>{m.macro_f1:.4f}</td><td>{auc}</td></tr>")
         mc = evaluation.mcnemar
+        verdict = ("a statistically significant difference" if mc.significant()
+                   else "no statistically significant difference")
         parts.append(f"</table><p class='note'>Paired McNemar exact test on the test set: {mc.only_a} images "
-                     f"correct only for ConvNeXt V2 Tiny, {mc.only_b} only for ResNet-50, p = {mc.p_value:.3g} — "
-                     "no statistically significant difference.</p>")
+                     f"correct only for ConvNeXt V2 Tiny, {mc.only_b} only for ResNet-50, p = {mc.p_value:.3g} "
+                     f"(α = {SIGNIFICANCE_LEVEL}) — {verdict}.</p>")
     parts.append(f"<p class='disc'>{_e(DISCLAIMER)}</p></body></html>")
     return "".join(parts)
 

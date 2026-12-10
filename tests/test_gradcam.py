@@ -79,3 +79,13 @@ def test_overlay_shapes_and_range():
 
 def test_model_view_is_224():
     assert model_view(np.zeros((256, 256), np.uint8), 224).shape == (224, 224)
+
+
+@pytest.mark.parametrize("w,h", [(100, 200), (333, 120), (224, 224), (1, 50)])
+def test_cam_to_original_equals_full_upsample_then_crop(w, h):
+    """The separable cropped computation equals bilinear upsampling to s x s followed by cropping."""
+    cam = np.random.default_rng(w * h).random((224, 224)).astype(np.float32)
+    s = max(w, h)
+    full = resize_cam(cam, (s, s))
+    top, left = (s - h) // 2, (s - w) // 2
+    assert np.allclose(cam_to_original(cam, w, h), full[top:top + h, left:left + w], atol=1e-4)

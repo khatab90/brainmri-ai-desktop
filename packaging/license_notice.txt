@@ -7,17 +7,20 @@ model's reasoning. The models may fail on images from other scanners, protocols 
 
 Application source code: MIT License (see LICENSE in the installation folder).
 
-Bundled model weights (NON-COMMERCIAL):
-- ConvNeXt V2 Tiny (primary model) was fine-tuned from Meta's ConvNeXt V2 ImageNet weights, which are
-  licensed under Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0). The fine-tuned
-  weights are distributed under CC BY-NC 4.0: commercial use is not permitted.
-- ResNet-50 (baseline) was fine-tuned from torchvision ImageNet weights (BSD 3-Clause).
+Bundled model weights - CC BY-NC 4.0, NON-COMMERCIAL USE ONLY:
+Both fine-tuned weight sets are licensed under Creative Commons Attribution-NonCommercial 4.0
+International (https://creativecommons.org/licenses/by-nc/4.0/). Commercial use is not permitted.
+- ConvNeXt V2 Tiny (primary model) was fine-tuned from the ConvNeXt V2 ImageNet weights,
+  Copyright (c) Meta Platforms, Inc. and affiliates, licensed under CC BY-NC 4.0.
+- ResNet-50 (baseline) was fine-tuned from torchvision ImageNet weights (BSD 3-Clause,
+  Copyright (c) Soumith Chintala 2016).
 - Both were trained on public Kaggle brain MRI datasets: masoudnickparvar/brain-tumor-mri-dataset
-  (CC BY 4.0) and two datasets by iashiqul whose license is not stated.
-See MODEL_LICENSE.md for attribution details.
+  (CC BY 4.0; it includes Br35H images whose license is not stated) and two datasets by iashiqul
+  whose license is not stated. No dataset images are included.
+The weights are provided "as is", without warranty of any kind. See MODEL_LICENSE.md for details.
 
 Third-party software: PyTorch, torchvision, timm, Qt for Python (PySide6, LGPL-3.0), matplotlib,
-NumPy, Pillow, safetensors and their dependencies. Their licenses are in the "licenses" folder;
-see THIRD_PARTY_NOTICES.md.
+NumPy, Pillow, safetensors and their dependencies. Their license texts are in the "licenses"
+folder; see THIRD_PARTY_NOTICES.md.
 
 By installing you confirm that you will use the software for non-commercial research or education.

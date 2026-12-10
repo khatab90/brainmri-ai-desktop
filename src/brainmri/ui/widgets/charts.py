@@ -1,0 +1,163 @@
+"""Embedded matplotlib charts (FigureCanvasQTAgg + Figure, no pyplot), styled by :mod:`brainmri.ui.theme`."""
+from __future__ import annotations
+
+import math
+import warnings
+from collections.abc import Sequence
+
+import numpy as np
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
+from PySide6.QtCore import QSize
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from brainmri.ui.theme import CHART_DPI, CONFUSION_COLORMAP, Color
+
+# A canvas can be drawn once before Qt has laid it out (zero size); the next resize redraws it correctly.
+warnings.filterwarnings("ignore", message="constrained_layout not applied", category=UserWarning)
+
+
+class ChartCanvas(FigureCanvasQTAgg):
+    """A chart that resizes with its container; height follows width within [min_height, max_height]."""
+
+    def __init__(self, *, aspect: float = 0.72, min_height: int = 260, max_height: int = 460,
+                 parent: QWidget | None = None):
+        super().__init__(Figure(dpi=CHART_DPI, layout="constrained", facecolor=Color.SURFACE))
+        if parent is not None:
+            self.setParent(parent)
+        self._aspect, self._min_h, self._max_h = aspect, min_height, max_height
+        sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        sp.setHeightForWidth(True)
+        self.setSizePolicy(sp)
+        self.setMinimumSize(200, min_height)
+        self.figure.get_layout_engine().set(w_pad=0.06, h_pad=0.06)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return int(max(self._min_h, min(self._max_h, width * self._aspect)))
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(480, self.heightForWidth(480))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(200, self._min_h)
+
+    def new_axes(self, nrows: int = 1, ncols: int = 1):
+        self.figure.clear()
+        return self.figure.subplots(nrows, ncols)
+
+    def show_message(self, text: str) -> None:
+        self.figure.clear()
+        self.figure.text(0.5, 0.5, text, ha="center", va="center", color=Color.TEXT_MUTED, fontsize=10, wrap=True)
+        self.draw_idle()
+
+
+def metric_axis_floor(values: Sequence[float], step: float = 0.01) -> float:
+    """Lower y-limit that zooms in on high scores while keeping visible context below the smallest bar."""
+    lo = min(values)
+    floor = math.floor((lo - 2 * step) / step) * step
+    return max(0.0, round(floor, 4))
+
+
+def draw_grouped_bars(canvas: ChartCanvas, categories: Sequence[str], series: Sequence[tuple[str, Sequence[float],
+                      str]], *, title: str = "", ylabel: str = "", ymin: float = 0.0, ymax: float = 1.0,
+                      value_fmt: str = "{:.3f}", label_size: float = 8.0) -> None:
+    """Bars grouped by category, one colour per series; values annotated above the bars."""
+    ax = canvas.new_axes()
+    n = len(series)
+    x = np.arange(len(categories))
+    width = 0.8 / max(n, 1)
+    for i, (name, values, color) in enumerate(series):
+        bars = ax.bar(x + (i - (n - 1) / 2) * width, values, width * 0.92, label=name, color=color, zorder=2)
+        ax.bar_label(bars, labels=[value_fmt.format(v) for v in values], padding=2, fontsize=label_size,
+                     color=Color.TEXT_SECONDARY)
+    ax.set_xticks(x, categories)
+    ax.tick_params(axis="x", length=0)
+    ax.grid(axis="x", visible=False)
+    span = ymax - ymin
+    ax.set_ylim(ymin, ymax + span * 0.1)
+    if ylabel:
+        ax.set_ylabel(ylabel)
+    if title:
+        ax.set_title(title, loc="left")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=max(n, 1))
+    canvas.draw_idle()
+
+
+def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *, normalize: bool = False,
+                   title: str = "") -> None:
+    """Heatmap with counts (or row-normalised recall); rows = true class, columns = predicted class."""
+    ax = canvas.new_axes()
+    cm = np.asarray(cm, dtype=np.float64)
+    if normalize:
+        sums = cm.sum(axis=1, keepdims=True)
+        data = np.divide(cm, sums, out=np.zeros_like(cm), where=sums > 0)
+        vmax = 1.0
+    else:
+        data = cm
+        vmax = float(cm.max()) if cm.size else 1.0
+    im = ax.imshow(data, cmap=CONFUSION_COLORMAP, vmin=0, vmax=vmax)
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    k = len(labels)
+    ax.set_xticks(range(k), labels, rotation=20, ha="right", rotation_mode="anchor")
+    ax.set_yticks(range(k), labels)
+    ax.set_xlabel("Predicted class")
+    ax.set_ylabel("True class")
+    ax.tick_params(length=0)
+    for i in range(k):
+        for j in range(k):
+            v = data[i, j]
+            text = f"{v:.1%}" if normalize else f"{int(cm[i, j])}"
+            dark = v > 0.55 * vmax
+            ax.text(j, i, text, ha="center", va="center", fontsize=9,
+                    color="white" if dark else Color.TEXT, fontweight="bold" if i == j else "normal")
+    cb = canvas.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+    cb.outline.set_visible(False)
+    cb.ax.tick_params(labelsize=8, length=0)
+    if normalize:
+        cb.ax.yaxis.set_major_formatter(lambda v, _pos: f"{v:.0%}")
+    if title:
+        ax.set_title(title, loc="left")
+    canvas.draw_idle()
+
+
+def draw_roc(canvas: ChartCanvas, curves: Sequence[tuple[str, np.ndarray, np.ndarray, float | None, str]],
+             *, title: str = "") -> None:
+    """One-vs-rest ROC curves: (label, fpr, tpr, auc, colour)."""
+    ax = canvas.new_axes()
+    ax.plot([0, 1], [0, 1], linestyle="--", color=Color.BORDER_STRONG, linewidth=1, label="Chance")
+    for name, fpr, tpr, auc, color in curves:
+        auc_txt = f"AUC {auc:.4f}" if auc is not None else "AUC undefined"
+        ax.plot(fpr, tpr, color=color, linewidth=1.8, label=f"{name} ({auc_txt})")
+    ax.set_xlim(-0.01, 1.01)
+    ax.set_ylim(-0.01, 1.01)
+    ax.set_xlabel("False positive rate")
+    ax.set_ylabel("True positive rate")
+    ax.set_aspect("equal", adjustable="box")
+    ax.legend(loc="lower right")
+    if title:
+        ax.set_title(title, loc="left")
+    canvas.draw_idle()
+
+
+def draw_curves(canvas: ChartCanvas, epochs: Sequence[float], series: Sequence[tuple[str, Sequence[float], str]],
+                *, best_epoch: int | None = None, title: str = "", ylabel: str = "") -> None:
+    """Line chart over epochs with an optional dashed marker at the selected (best) epoch."""
+    ax = canvas.new_axes()
+    for name, values, color in series:
+        ax.plot(epochs, values, color=color, linewidth=1.8, marker="o", markersize=3, label=name)
+    if best_epoch is not None:
+        ax.axvline(best_epoch, color=Color.TEXT_MUTED, linestyle="--", linewidth=1)
+        ax.annotate(f"selected epoch {best_epoch}", xy=(best_epoch, 1), xycoords=("data", "axes fraction"),
+                    xytext=(4, -12), textcoords="offset points", fontsize=8, color=Color.TEXT_SECONDARY)
+    ax.set_xlabel("Epoch")
+    if ylabel:
+        ax.set_ylabel(ylabel)
+    ax.legend(loc="best")
+    if title:
+        ax.set_title(title, loc="left")
+    canvas.draw_idle()

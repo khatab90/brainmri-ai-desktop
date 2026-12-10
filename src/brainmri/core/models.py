@@ -4,15 +4,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import timm
-import torch
-from safetensors import safe_open
-from safetensors.torch import load_file
+os.environ.setdefault("HF_HUB_OFFLINE", "1")   # the app never downloads anything (pretrained=False)
+
+import timm  # noqa: E402
+import torch  # noqa: E402
+from safetensors import safe_open  # noqa: E402
+from safetensors.torch import load_file  # noqa: E402
 
 from brainmri.core.errors import ModelLoadError
 from brainmri.core.labels import CLASSES, NUM_CLASSES

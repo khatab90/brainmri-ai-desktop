@@ -76,3 +76,19 @@ def test_gradcam_png_export(service, phantom_file):
     cam = service.gradcam(res, "resnet50", 2)
     data = service.gradcam_png(res, cam)
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_report_significance_sentence_follows_the_p_value(service, phantom_file, qapp):
+    """Regression: the report stated "no significant difference" regardless of the McNemar p-value."""
+    from dataclasses import replace
+
+    from PySide6.QtGui import QTextDocument
+
+    from brainmri.core.metrics import McNemarResult
+    from brainmri.services.report import build_report_html
+    res = service.analyze(service.open_image(phantom_file))
+    bundle = load_evaluation_bundle(evaluation_dir())
+    assert "no statistically significant difference" in build_report_html(res, service, bundle, QTextDocument())
+    significant = replace(bundle, mcnemar=McNemarResult(only_a=30, only_b=5, p_value=1.6e-5))
+    html = build_report_html(res, service, significant, QTextDocument())
+    assert "a statistically significant difference" in html and "no statistically significant" not in html

@@ -29,7 +29,10 @@ from brainmri.core.errors import ImageValidationError
 SUPPORTED_EXTENSIONS: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp")
 CACHE_SIZE = 256          # side of the square grayscale image the models were trained from
 MAX_FILE_BYTES = 64 * 1024 * 1024
-MAX_PIXELS = 40_000_000   # refuse decompression bombs well below Pillow's own limit
+MAX_PIXELS = 25_000_000   # refuse decompression bombs well below Pillow's own limit
+MAX_SIDE = 8192           # bounds the padded square (max side squared) and derived arrays
+OPEN_FORMATS = ("PNG", "JPEG", "BMP")              # the only Pillow decoders that may ever run
+ALLOWED_FORMATS = (*OPEN_FORMATS, "MPO")           # MPO = multi-picture JPEG, produced by the JPEG opener
 MIN_SIDE = 32             # same thresholds the original audit used to reject degenerate images
 MIN_STD = 1.0
 
@@ -83,17 +86,23 @@ def square_resize(gray: Image.Image, size: int = CACHE_SIZE) -> Image.Image:
 def _decode(data: bytes, name: str) -> tuple[Image.Image, str, int]:
     """Decode and fully load; return (EXIF-oriented image, format, frame count)."""
     try:
-        with Image.open(io.BytesIO(data)) as probe:
+        # formats= restricts Pillow to the allowed decoders, so content disguised under an allowed
+        # extension (EPS, TIFF, ...) is refused before any other decoder runs.
+        with Image.open(io.BytesIO(data), formats=OPEN_FORMATS) as probe:
             probe.verify()
-        im = Image.open(io.BytesIO(data))
-        if im.width * im.height > MAX_PIXELS:
+        im = Image.open(io.BytesIO(data), formats=OPEN_FORMATS)
+        if im.width * im.height > MAX_PIXELS or max(im.width, im.height) > MAX_SIDE:
             raise ImageValidationError(
-                f"'{name}' is {im.width}x{im.height} pixels; images above {MAX_PIXELS:,} pixels are refused.")
+                f"'{name}' is {im.width}x{im.height} pixels; images above {MAX_PIXELS:,} pixels or "
+                f"{MAX_SIDE} px per side are refused.")
         im.load()
     except ImageValidationError:
         raise
-    except (UnidentifiedImageError, Image.DecompressionBombError) as e:
-        raise ImageValidationError(f"'{name}' is not a readable image ({type(e).__name__}).") from e
+    except UnidentifiedImageError as e:
+        raise ImageValidationError(
+            f"'{name}' is not a readable PNG, JPEG or BMP image (unsupported or corrupted content).") from e
+    except Image.DecompressionBombError as e:
+        raise ImageValidationError(f"'{name}' is too large to decode safely.") from e
     except (OSError, SyntaxError, ValueError) as e:
         raise ImageValidationError(f"'{name}' appears to be corrupted: {e}") from e
     fmt = (im.format or Path(name).suffix.lstrip(".")).upper()
@@ -110,7 +119,7 @@ def load_image_bytes(data: bytes, file_name: str, path: Path | None = None) -> L
             f"'{file_name}' is {len(data) / 1e6:.1f} MB; files above {MAX_FILE_BYTES // (1024 * 1024)} MB "
             "are refused.")
     im, fmt, frames = _decode(data, file_name)
-    if fmt not in {"PNG", "JPEG", "BMP", "MPO"}:
+    if fmt not in ALLOWED_FORMATS:   # defence in depth; _decode already restricts the decoders
         raise ImageValidationError(f"'{file_name}' is a {fmt} file; supported formats are PNG, JPEG and BMP.")
     warnings: list[str] = []
     if frames > 1:
@@ -150,6 +159,30 @@ def load_image(path: str | Path) -> LoadedImage:
     except OSError as e:
         raise ImageValidationError(f"'{p.name}' could not be read: {e.strerror or e}") from e
     return load_image_bytes(data, p.name, p)
+
+
+def load_gray_original(path: str | Path, expected_sha256: str, max_side: int = 2048) -> np.ndarray | None:
+    """Grayscale original (EXIF-oriented, as in training) for display overlays, or None.
+
+    Returns None if the file is gone, unreadable, or no longer has the analysed SHA-256. Images larger than
+    ``max_side`` are downscaled (aspect ratio kept) because the result is only used for display.
+    """
+    p = Path(path)
+    try:
+        if not p.is_file() or p.stat().st_size > MAX_FILE_BYTES:
+            return None
+        data = p.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_sha256:
+            return None
+        im, _, _ = _decode(data, p.name)
+    except (OSError, ImageValidationError):
+        return None
+    gray, _ = to_gray(im)
+    if max(gray.size) > max_side:
+        scale = max_side / max(gray.size)
+        gray = gray.resize((max(1, round(gray.width * scale)), max(1, round(gray.height * scale))),
+                           Image.Resampling.LANCZOS)
+    return np.asarray(gray, dtype=np.uint8).copy()
 
 
 def from_gray256(gray256: np.ndarray, file_name: str = "stored image") -> LoadedImage:

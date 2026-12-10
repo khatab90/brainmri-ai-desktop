@@ -1,0 +1,323 @@
+"""Design tokens, Qt stylesheet, palette and matplotlib styling — the single source of visual truth."""
+from __future__ import annotations
+
+import sys
+from string import Template
+
+import matplotlib
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
+from PySide6.QtWidgets import QApplication
+
+
+class Color:
+    """Colour tokens. Text colours meet WCAG AA (>= 4.5:1) on their intended backgrounds."""
+
+    SIDEBAR = "#0B1A2E"
+    SIDEBAR_HOVER = "#142A4B"
+    SIDEBAR_BORDER = "#1D3458"
+    SIDEBAR_TEXT = "#B4C2D8"
+    SIDEBAR_MUTED = "#8396B5"
+    PRIMARY = "#2F6FED"
+    PRIMARY_HOVER = "#2861D4"
+    PRIMARY_PRESSED = "#1F4FB0"
+    PRIMARY_SOFT = "#E8F0FE"
+    PRIMARY_TEXT = "#1D4FB8"
+    BG = "#F4F6FA"
+    SURFACE = "#FFFFFF"
+    SURFACE_ALT = "#F7F9FC"
+    BORDER = "#E1E6EF"
+    BORDER_STRONG = "#C7D0DE"
+    GRID = "#E7ECF3"
+    TEXT = "#14213D"
+    TEXT_SECONDARY = "#40506B"
+    TEXT_MUTED = "#5F6E88"
+    DISABLED_BG = "#E9EDF3"
+    DISABLED_TEXT = "#8E9AAF"
+    SUCCESS = "#1B7A4E"
+    SUCCESS_SOFT = "#E3F4EB"
+    WARNING = "#8F5400"
+    WARNING_SOFT = "#FFF4E0"
+    WARNING_BORDER = "#F2C774"
+    DANGER = "#B42A37"
+    DANGER_SOFT = "#FDECEE"
+    DANGER_BORDER = "#F3B8BF"
+    IMAGE_BG = "#0E1726"
+    TRACK = "#E9EEF6"
+    NEUTRAL_BAR = "#AEBBD0"
+
+
+class FontSize:
+    """Pixel sizes (device-independent; Qt scales them with the display scale factor)."""
+
+    CAPTION = 12
+    BODY = 13
+    BODY_LG = 14
+    H3 = 15
+    H2 = 18
+    H1 = 24
+    KPI = 26
+    DISPLAY = 32
+
+
+class Space:
+    """8 px grid (4 px half step)."""
+
+    XS = 4
+    S = 8
+    M = 12
+    L = 16
+    XL = 24
+    XXL = 32
+
+
+class Radius:
+    S = 6
+    M = 8
+    L = 12
+
+
+SIDEBAR_WIDTH = 232
+CONTENT_MAX_WIDTH = 1680
+MIN_WINDOW = (1024, 680)
+
+# Okabe-Ito based, colour-blind safe palettes: one for the four classes, one for the two models.
+CLASS_COLORS: dict[str, str] = {
+    "glioma": "#D55E00",
+    "meningioma": "#CC79A7",
+    "notumor": "#009E73",
+    "pituitary": "#56B4E9",
+}
+MODEL_COLORS: dict[str, str] = {
+    "convnextv2_tiny": "#2F6FED",
+    "resnet50": "#E69F00",
+}
+GRADCAM_COLORMAP = "jet"          # must match brainmri.core.gradcam.overlay's default
+CONFUSION_COLORMAP = "Blues"
+
+_font_family: str | None = None
+
+
+def ui_font_family() -> str:
+    """Segoe UI on Windows, otherwise the platform's default sans-serif UI font."""
+    global _font_family
+    if _font_family is None:
+        families = set(QFontDatabase.families())
+        if sys.platform == "win32" and "Segoe UI" in families:
+            _font_family = "Segoe UI"
+        else:
+            _font_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
+    return _font_family
+
+
+_QSS = Template("""
+* { font-family: "$FONT"; }
+QWidget { color: $TEXT; font-size: ${BODY}px; }
+QMainWindow, QStackedWidget { background: $BG; }
+QToolTip { background: $TEXT; color: #FFFFFF; border: none; padding: 6px 8px; border-radius: 4px; }
+
+/* ---- sidebar ---- */
+#Sidebar { background: $SIDEBAR; border: none; }
+#Sidebar QLabel { color: $SIDEBAR_TEXT; background: transparent; }
+#Sidebar QLabel[role="brand"] { color: #FFFFFF; font-size: 17px; font-weight: 600; }
+#Sidebar QLabel[role="brand-sub"] { color: $SIDEBAR_MUTED; font-size: ${CAPTION}px; }
+#Sidebar QLabel[role="side-caption"] { color: $SIDEBAR_MUTED; font-size: 11px; font-weight: 600;
+    letter-spacing: 1px; }
+#Sidebar QLabel[role="side-small"] { color: $SIDEBAR_TEXT; font-size: ${CAPTION}px; }
+#Sidebar QFrame[role="side-sep"] { background: $SIDEBAR_BORDER; border: none; }
+#Sidebar QPushButton[nav="true"] { text-align: left; padding: 9px 12px; border: none; border-radius: ${RM}px;
+    color: $SIDEBAR_TEXT; background: transparent; font-size: ${BODY_LG}px; }
+#Sidebar QPushButton[nav="true"]:hover { background: $SIDEBAR_HOVER; color: #FFFFFF; }
+#Sidebar QPushButton[nav="true"]:checked { background: $PRIMARY; color: #FFFFFF; font-weight: 600; }
+#Sidebar QPushButton[nav="true"]:focus { outline: none; }
+
+/* ---- page scaffold ---- */
+QScrollArea[page="true"] { background: $BG; border: none; }
+#PageBody { background: $BG; }
+QLabel[role="h1"] { font-size: ${H1}px; font-weight: 600; color: $TEXT; }
+QLabel[role="subtitle"] { font-size: ${BODY_LG}px; color: $TEXT_SECONDARY; }
+QLabel[role="section"] { font-size: ${H2}px; font-weight: 600; color: $TEXT; }
+QLabel[role="section-sub"] { font-size: ${BODY}px; color: $TEXT_MUTED; }
+QLabel[role="card-title"] { font-size: ${H3}px; font-weight: 600; color: $TEXT; }
+QLabel[role="card-sub"] { font-size: ${CAPTION}px; color: $TEXT_MUTED; }
+QLabel[role="body"] { font-size: ${BODY}px; color: $TEXT; }
+QLabel[role="secondary"] { font-size: ${BODY}px; color: $TEXT_SECONDARY; }
+QLabel[role="muted"] { font-size: ${CAPTION}px; color: $TEXT_MUTED; }
+QLabel[role="caption"] { font-size: 11px; font-weight: 600; color: $TEXT_MUTED; letter-spacing: 0.5px; }
+QLabel[role="kpi"] { font-size: ${KPI}px; font-weight: 600; color: $TEXT; }
+QLabel[role="display"] { font-size: ${DISPLAY}px; font-weight: 700; color: $TEXT; }
+QLabel[role="mono"] { font-family: "DejaVu Sans Mono", "Consolas", monospace; font-size: ${CAPTION}px;
+    color: $TEXT_SECONDARY; }
+QLabel[role="key"] { font-size: ${CAPTION}px; color: $TEXT_MUTED; }
+QLabel[role="value"] { font-size: ${BODY}px; color: $TEXT; }
+
+/* ---- cards, tiles, banners ---- */
+QFrame[card="true"] { background: $SURFACE; border: 1px solid $BORDER; border-radius: ${RL}px; }
+QFrame[card="true"] QLabel { background: transparent; }
+QFrame[kpi="true"] { background: $SURFACE_ALT; border: 1px solid $BORDER; border-radius: ${RM}px; }
+QFrame[kpi="true"] QLabel { background: transparent; }
+QFrame[banner="warning"] { background: $WARNING_SOFT; border: 1px solid $WARNING_BORDER; border-radius: ${RM}px; }
+QFrame[banner="warning"] QLabel { color: $WARNING; background: transparent; }
+QFrame[banner="danger"] { background: $DANGER_SOFT; border: 1px solid $DANGER_BORDER; border-radius: ${RM}px; }
+QFrame[banner="danger"] QLabel { color: $DANGER; background: transparent; }
+QFrame[banner="info"] { background: $PRIMARY_SOFT; border: 1px solid #C8D8FA; border-radius: ${RM}px; }
+QFrame[banner="info"] QLabel { color: $PRIMARY_TEXT; background: transparent; }
+QFrame[banner="success"] { background: $SUCCESS_SOFT; border: 1px solid #B5E0C8; border-radius: ${RM}px; }
+QFrame[banner="success"] QLabel { color: $SUCCESS; background: transparent; }
+QFrame[role="divider"] { background: $BORDER; border: none; }
+QFrame[dropzone="true"] { background: $SURFACE_ALT; border: 2px dashed $BORDER_STRONG; border-radius: ${RL}px; }
+QFrame[dropzone="true"][active="true"] { background: $PRIMARY_SOFT; border: 2px dashed $PRIMARY; }
+QFrame[dropzone="true"] QLabel { background: transparent; }
+QFrame[row="true"] { background: $SURFACE; border: 1px solid $BORDER; border-radius: ${RM}px; }
+QFrame[row="true"]:hover { background: $PRIMARY_SOFT; border-color: #C8D8FA; }
+QFrame[row="true"] QLabel { background: transparent; }
+
+/* ---- pills ---- */
+QLabel[pill="success"], QLabel[pill="warning"], QLabel[pill="danger"], QLabel[pill="info"],
+QLabel[pill="neutral"] { border-radius: 10px; padding: 2px 10px; font-size: ${CAPTION}px; font-weight: 600; }
+QLabel[pill="success"] { background: $SUCCESS_SOFT; color: $SUCCESS; }
+QLabel[pill="warning"] { background: $WARNING_SOFT; color: $WARNING; }
+QLabel[pill="danger"] { background: $DANGER_SOFT; color: $DANGER; }
+QLabel[pill="info"] { background: $PRIMARY_SOFT; color: $PRIMARY_TEXT; }
+QLabel[pill="neutral"] { background: #EDF1F7; color: $TEXT_SECONDARY; }
+
+/* ---- data table (label grid) ---- */
+QLabel[cell="th"] { background: #EEF2F8; color: $TEXT_SECONDARY; font-size: ${CAPTION}px; font-weight: 600;
+    padding: 8px 12px; border-bottom: 1px solid $BORDER; }
+QLabel[cell="td"] { background: $SURFACE; padding: 8px 12px; border-bottom: 1px solid $BORDER; }
+QLabel[cell="td"][alt="true"] { background: $SURFACE_ALT; }
+QLabel[cell="td"][strong="true"] { font-weight: 600; }
+
+/* ---- buttons ---- */
+QPushButton { background: $SURFACE; color: $TEXT; border: 1px solid $BORDER_STRONG; border-radius: ${RS}px;
+    padding: 7px 16px; min-height: 20px; font-size: ${BODY}px; }
+QPushButton:hover { background: $SURFACE_ALT; border-color: $PRIMARY; }
+QPushButton:pressed { background: $PRIMARY_SOFT; }
+QPushButton:focus { border-color: $PRIMARY; }
+QPushButton:disabled { background: $DISABLED_BG; color: $DISABLED_TEXT; border-color: $DISABLED_BG; }
+QPushButton[variant="primary"] { background: $PRIMARY; color: #FFFFFF; border: 1px solid $PRIMARY; font-weight: 600; }
+QPushButton[variant="primary"]:hover { background: $PRIMARY_HOVER; border-color: $PRIMARY_HOVER; }
+QPushButton[variant="primary"]:pressed { background: $PRIMARY_PRESSED; }
+QPushButton[variant="primary"]:focus { border: 2px solid $PRIMARY_PRESSED; }
+QPushButton[variant="primary"]:disabled { background: $DISABLED_BG; color: $DISABLED_TEXT; border-color: $DISABLED_BG; }
+QPushButton[variant="danger"] { color: $DANGER; border-color: $DANGER_BORDER; }
+QPushButton[variant="danger"]:hover { background: $DANGER_SOFT; border-color: $DANGER; }
+QPushButton[variant="danger"]:disabled { background: $DISABLED_BG; color: $DISABLED_TEXT; border-color: $DISABLED_BG; }
+QPushButton[size="large"] { padding: 10px 24px; font-size: ${BODY_LG}px; }
+QPushButton[segment="first"], QPushButton[segment="middle"], QPushButton[segment="last"],
+QPushButton[segment="only"] { border-radius: 0px; padding: 6px 14px; margin: 0px; }
+QPushButton[segment="first"] { border-top-left-radius: ${RS}px; border-bottom-left-radius: ${RS}px; }
+QPushButton[segment="last"] { border-top-right-radius: ${RS}px; border-bottom-right-radius: ${RS}px; }
+QPushButton[segment="only"] { border-radius: ${RS}px; }
+QPushButton[segmented="true"]:checked { background: $PRIMARY; color: #FFFFFF; border-color: $PRIMARY;
+    font-weight: 600; }
+QPushButton[segmented="true"]:checked:disabled { background: $BORDER_STRONG; color: #FFFFFF; }
+
+/* ---- inputs ---- */
+QLineEdit, QComboBox, QSpinBox { background: $SURFACE; border: 1px solid $BORDER_STRONG; border-radius: ${RS}px;
+    padding: 6px 8px; min-height: 20px; selection-background-color: $PRIMARY; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid $PRIMARY; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: $DISABLED_BG; color: $DISABLED_TEXT; }
+QComboBox QAbstractItemView { background: $SURFACE; border: 1px solid $BORDER_STRONG;
+    selection-background-color: $PRIMARY_SOFT; selection-color: $TEXT; outline: none; }
+
+/* ---- table view ---- */
+QTableView { background: $SURFACE; border: 1px solid $BORDER; border-radius: ${RM}px; gridline-color: $BORDER;
+    alternate-background-color: $SURFACE_ALT; selection-background-color: $PRIMARY_SOFT; selection-color: $TEXT; }
+QTableView::item { padding: 4px 8px; border: none; }
+QHeaderView::section { background: #EEF2F8; color: $TEXT_SECONDARY; font-weight: 600; font-size: ${CAPTION}px;
+    border: none; border-bottom: 1px solid $BORDER; padding: 8px; }
+
+/* ---- progress, status bar, scrollbars ---- */
+QProgressBar { background: $TRACK; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }
+QProgressBar::chunk { background: $PRIMARY; border-radius: 4px; }
+QStatusBar { background: $SURFACE; border-top: 1px solid $BORDER; }
+QStatusBar QLabel { color: $TEXT_SECONDARY; font-size: ${CAPTION}px; padding: 0px 8px; }
+QStatusBar::item { border: none; }
+QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
+QScrollBar::handle:vertical { background: #C3CCDA; border-radius: 4px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: #A6B3C7; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QMenuBar { background: $SURFACE; border-bottom: 1px solid $BORDER; }
+QMenuBar::item { padding: 4px 10px; background: transparent; }
+QMenuBar::item:selected { background: $PRIMARY_SOFT; }
+QMenu { background: $SURFACE; border: 1px solid $BORDER_STRONG; padding: 4px; }
+QMenu::item { padding: 6px 24px 6px 12px; border-radius: 4px; }
+QMenu::item:selected { background: $PRIMARY_SOFT; color: $TEXT; }
+QMenu::separator { height: 1px; background: $BORDER; margin: 4px 8px; }
+""")
+
+
+def tokens() -> dict[str, str]:
+    values = {k: v for k, v in vars(Color).items() if not k.startswith("_")}
+    values.update({k: str(v) for k, v in vars(FontSize).items() if not k.startswith("_")})
+    values.update({"RS": str(Radius.S), "RM": str(Radius.M), "RL": str(Radius.L), "FONT": ui_font_family()})
+    return values
+
+
+def stylesheet() -> str:
+    return _QSS.substitute(tokens())
+
+
+def palette() -> QPalette:
+    p = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: Color.BG, QPalette.ColorRole.WindowText: Color.TEXT,
+        QPalette.ColorRole.Base: Color.SURFACE, QPalette.ColorRole.AlternateBase: Color.SURFACE_ALT,
+        QPalette.ColorRole.Text: Color.TEXT, QPalette.ColorRole.Button: Color.SURFACE,
+        QPalette.ColorRole.ButtonText: Color.TEXT, QPalette.ColorRole.Highlight: Color.PRIMARY,
+        QPalette.ColorRole.HighlightedText: "#FFFFFF", QPalette.ColorRole.ToolTipBase: Color.TEXT,
+        QPalette.ColorRole.ToolTipText: "#FFFFFF", QPalette.ColorRole.PlaceholderText: Color.TEXT_MUTED,
+        QPalette.ColorRole.Link: Color.PRIMARY_TEXT,
+    }
+    for role, value in roles.items():
+        p.setColor(role, QColor(value))
+    for role in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
+        p.setColor(QPalette.ColorGroup.Disabled, role, QColor(Color.DISABLED_TEXT))
+    return p
+
+
+# Charts are laid out in logical pixels; Qt's device pixel ratio supplies HiDPI sharpness. Fixed so a
+# user-level matplotlibrc can never change chart scale.
+CHART_DPI = 100
+
+
+def apply_matplotlib_style() -> None:
+    """Chart styling shared by every embedded figure (fonts, light grid, theme colours)."""
+    matplotlib.rcParams.update({
+        "figure.dpi": CHART_DPI,
+        "font.family": [ui_font_family(), "DejaVu Sans"],
+        "font.size": 9,
+        "axes.titlesize": 10,
+        "axes.titleweight": "bold",
+        "axes.titlecolor": Color.TEXT,
+        "axes.labelsize": 9,
+        "axes.labelcolor": Color.TEXT_SECONDARY,
+        "axes.edgecolor": Color.BORDER_STRONG,
+        "axes.facecolor": Color.SURFACE,
+        "axes.grid": True,
+        "axes.axisbelow": True,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "grid.color": Color.GRID,
+        "grid.linewidth": 0.8,
+        "xtick.color": Color.TEXT_MUTED,
+        "ytick.color": Color.TEXT_MUTED,
+        "xtick.labelcolor": Color.TEXT_SECONDARY,
+        "ytick.labelcolor": Color.TEXT_SECONDARY,
+        "legend.frameon": False,
+        "legend.fontsize": 8.5,
+        "figure.facecolor": Color.SURFACE,
+        "savefig.facecolor": Color.SURFACE,
+    })
+
+
+def apply(app: QApplication) -> None:
+    """Apply style, palette, font and stylesheet to the application."""
+    app.setStyle("Fusion")
+    app.setPalette(palette())
+    font = QFont(ui_font_family())
+    font.setPixelSize(FontSize.BODY)
+    app.setFont(font)
+    app.setStyleSheet(stylesheet())
+    apply_matplotlib_style()

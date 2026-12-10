@@ -113,11 +113,17 @@ def classification_metrics(y_true: np.ndarray, probs: np.ndarray, class_names: l
         per_class_auc=per_auc, confusion=cm, roc=rocs, undefined=undefined)
 
 
+SIGNIFICANCE_LEVEL = 0.05
+
+
 @dataclass(frozen=True)
 class McNemarResult:
     only_a: int     # samples model A got right and model B got wrong
     only_b: int
     p_value: float  # two-sided exact binomial test on the discordant pairs
+
+    def significant(self, alpha: float = SIGNIFICANCE_LEVEL) -> bool:
+        return self.p_value < alpha
 
 
 def mcnemar_exact(correct_a: np.ndarray, correct_b: np.ndarray) -> McNemarResult:

@@ -36,8 +36,15 @@ def main() -> int:
                       "history.csv")]:
         if not (res / rel).is_file():
             problems.append(f"missing resource {rel}")
-    if not (root / "licenses").is_dir() or not any((root / "licenses").iterdir()):
-        problems.append("missing third-party licenses folder")
+    lic = root / "licenses"
+    for pattern in ("INDEX.md", "Python-*/LICENSE.txt", "PySide6_Essentials-*/lgpl-3.0.txt",
+                    "PySide6_Essentials-*/gpl-3.0.txt", "shiboken6-*/lgpl-3.0.txt",
+                    "torchvision-*/torchvision-BSD-3-Clause.txt", "torch-*/*", "timm-*/*"):
+        if not list(lic.glob(pattern)):
+            problems.append(f"missing license file licenses/{pattern}")
+    for doc in ("LICENSE", "MODEL_LICENSE.md", "THIRD_PARTY_NOTICES.md"):
+        if not (root / doc).is_file():
+            problems.append(f"missing {doc} next to the executable")
     plugins = list(internal.rglob("qwindows.dll" if sys.platform == "win32" else "libqxcb.so"))
     if not plugins:
         problems.append("Qt platform plugin not bundled")

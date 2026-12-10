@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 TOL = 1e-4
 
 
 def main() -> int:
-    report = json.loads(open(sys.argv[1], encoding="utf-8").read())
-    golden = json.loads(open(sys.argv[2], encoding="utf-8").read())["phantom"]
+    report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    golden = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["phantom"]
     ok = bool(report.get("ok"))
     for name, c in report["checks"].items():
         print(f"{'PASS' if c['ok'] else 'FAIL'} {name}: {c.get('detail', c.get('error'))}")

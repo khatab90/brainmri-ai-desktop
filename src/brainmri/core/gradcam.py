@@ -91,16 +91,34 @@ def resize_cam(cam: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return F.interpolate(t, size=size, mode="bilinear", align_corners=False)[0, 0].clamp_(0, 1).numpy()
 
 
+def _bilinear_weights(n_out: int, n_in: int, offset: int, total: int) -> np.ndarray:
+    """Row weights of ``F.interpolate(mode="bilinear", align_corners=False)`` from n_in to ``total`` samples,
+    restricted to output samples offset .. offset + n_out - 1. Shape (n_out, n_in)."""
+    dst = np.arange(offset, offset + n_out, dtype=np.float64)
+    src = np.clip((dst + 0.5) * (n_in / total) - 0.5, 0.0, None)
+    i0 = np.minimum(np.floor(src).astype(np.int64), n_in - 1)
+    i1 = np.minimum(i0 + 1, n_in - 1)
+    lam = src - i0
+    w = np.zeros((n_out, n_in), dtype=np.float32)
+    rows = np.arange(n_out)
+    np.add.at(w, (rows, i0), (1.0 - lam).astype(np.float32))
+    np.add.at(w, (rows, i1), lam.astype(np.float32))
+    return w
+
+
 def cam_to_original(cam: np.ndarray, width: int, height: int) -> np.ndarray:
     """Map a model-geometry map back onto the original (unpadded) image of size width x height.
 
     Preprocessing padded the image to a centred s x s square (s = max(w, h)) and scaled it uniformly,
-    so the inverse is: scale the map to s x s and crop the padding away.
+    so the inverse is: scale the map to s x s and crop the padding away. Computed separably for the cropped
+    region only (identical to bilinear upsampling then cropping, without allocating the s x s square).
     """
     s = max(width, height)
-    full = resize_cam(cam, (s, s))
     top, left = (s - height) // 2, (s - width) // 2
-    return full[top:top + height, left:left + width]
+    c = np.asarray(cam, dtype=np.float32)
+    wy = _bilinear_weights(height, c.shape[0], top, s)
+    wx = _bilinear_weights(width, c.shape[1], left, s)
+    return np.clip(wy @ c @ wx.T, 0.0, 1.0)
 
 
 def overlay(gray: np.ndarray, cam: np.ndarray, alpha: float = 0.4, colormap: str = "jet") -> np.ndarray:
