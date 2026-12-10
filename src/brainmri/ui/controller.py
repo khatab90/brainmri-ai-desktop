@@ -15,8 +15,7 @@ from typing import Any
 
 import numpy as np
 from PIL import Image
-from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QImage, QImageReader
+from PySide6.QtCore import QObject, Signal
 
 from brainmri.core.device import DeviceInfo, resolve_device
 from brainmri.core.errors import BrainMRIError
@@ -24,7 +23,7 @@ from brainmri.core.evaluation import EvaluationBundle, load_evaluation_bundle
 from brainmri.core.gradcam import GradCamResult
 from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
 from brainmri.core.models import LoadedModel, ModelRegistry
-from brainmri.core.preprocessing import LoadedImage, load_image
+from brainmri.core.preprocessing import LoadedImage, load_gray_original, load_image
 from brainmri.paths import evaluation_dir, models_dir, user_data_dir
 from brainmri.services.analysis import AnalysisResult, AnalysisService
 from brainmri.services.report import write_pdf_report
@@ -60,7 +59,7 @@ class ModelStatus:
 @dataclass(frozen=True)
 class OpenedImage:
     image: LoadedImage
-    preview: QImage | None
+    preview: np.ndarray | None   # grayscale original for display (None: fall back to the 256 px input)
 
 
 @dataclass(frozen=True)
@@ -205,15 +204,9 @@ class AppController(QObject):
     def open_image(self, path: str, on_done: Callable[[OpenedImage], None], on_error: Callable[[str], None]) -> None:
         def work() -> OpenedImage:
             image = load_image(path)
-            reader = QImageReader(path)
-            reader.setAutoTransform(True)
-            preview = reader.read()
-            if preview.isNull():
-                preview = None
-            elif max(preview.width(), preview.height()) > PREVIEW_MAX_SIDE:
-                preview = preview.scaled(PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE, Qt.AspectRatioMode.KeepAspectRatio,
-                                         Qt.TransformationMode.SmoothTransformation)
-            return OpenedImage(image, preview)
+            # Same restricted decoders and the same bytes (SHA-256 checked) as the analysed image; never Qt's
+            # image plugins, which accept many more formats.
+            return OpenedImage(image, load_gray_original(path, image.file_sha256, PREVIEW_MAX_SIDE))
 
         self.runner.submit("reading the image", work, on_done, on_error, compute=False)
 

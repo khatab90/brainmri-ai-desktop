@@ -36,6 +36,8 @@ a = Analysis(
               "torch.utils.tensorboard", "tensorboard", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore"],
     noarchive=False,
 )
+# torch ships pickled test assets (e.g. torch/bin/test_interpreter_async.pt); the app never loads pickles.
+a.datas = [d for d in a.datas if not d[0].lower().endswith((".pt", ".pth"))]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [],

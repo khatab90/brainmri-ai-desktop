@@ -100,7 +100,7 @@ class ComparisonPage(Page):
         base = r.baseline
         if base is None:
             st = self.c.models[BASELINE_KEY]
-            reason = f" Reason: {st.error}" if st.error else ""
+            reason = f" Reason: {escape(st.error)}" if st.error else ""
             self.baseline_missing.set_message("The ResNet-50 baseline was not available when this image was "
                                               f"analysed, so only the primary model is shown.{reason}", "warning")
         self.baseline_missing.setVisible(base is None)

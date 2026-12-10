@@ -12,7 +12,7 @@ import importlib.metadata as md
 import shutil
 import sys
 import sysconfig
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -89,12 +89,13 @@ def main() -> int:
         target = out / f"{name}-{dist.version}"
         copied = 0
         for f in dist.files or []:
-            if not any(h in f.name.upper() for h in LICENSE_HINTS):
+            rel = PurePosixPath(str(f).replace("\\", "/"))   # RECORD entries may use backslashes on Windows
+            if not any(h in rel.name.upper() for h in LICENSE_HINTS):
                 continue
             src = Path(dist.locate_file(f))
             if src.is_file():
                 target.mkdir(exist_ok=True)
-                shutil.copy(src, target / (f"{f.parent.name}_{f.name}" if f.parent.name else f.name))
+                shutil.copy(src, target / (f"{rel.parent.name}_{rel.name}" if rel.parent.name else rel.name))
                 copied += 1
         for text in EXTRA_TEXTS.get(key, []):
             target.mkdir(exist_ok=True)

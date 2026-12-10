@@ -10,7 +10,7 @@ from brainmri import APP_NAME, __version__
 from brainmri.ui import icons
 from brainmri.ui.controller import AppController, ModelState
 from brainmri.ui.theme import SIDEBAR_WIDTH, Color, Space
-from brainmri.ui.widgets.basic import label
+from brainmri.ui.widgets.basic import label, plain_tooltip
 
 _STATE_TEXT = {ModelState.PENDING: ("Waiting", "#8396B5"), ModelState.LOADING: ("Loading…", "#F5C451"),
                ModelState.LOADED: ("Ready", "#3FCF8E"), ModelState.FAILED: ("Failed", "#FF6B78")}
@@ -117,7 +117,7 @@ class Sidebar(QFrame):
         c = self._controller
         if c.device is not None:
             self.device_label.setText(c.device.label)
-            self.device_label.setToolTip(c.device.note or c.device.label)
+            self.device_label.setToolTip(plain_tooltip(c.device.note or c.device.label))
         elif c.models_loading:
             self.device_label.setText("Detecting…")
         for key, row in self.rows.items():

@@ -38,10 +38,15 @@ def main() -> int:
             problems.append(f"missing resource {rel}")
     lic = root / "licenses"
     for pattern in ("INDEX.md", "Python-*/LICENSE.txt", "PySide6_Essentials-*/lgpl-3.0.txt",
-                    "PySide6_Essentials-*/gpl-3.0.txt", "shiboken6-*/lgpl-3.0.txt",
+                    "PySide6_Essentials-*/gpl-3.0.txt", "shiboken6-*/lgpl-3.0.txt", "shiboken6-*/gpl-3.0.txt",
                     "torchvision-*/torchvision-BSD-3-Clause.txt", "torch-*/*", "timm-*/*"):
         if not list(lic.glob(pattern)):
             problems.append(f"missing license file licenses/{pattern}")
+    for py_license in lic.glob("Python-*/LICENSE.txt"):
+        text = py_license.read_text(encoding="utf-8", errors="replace")
+        for component in ("OpenSSL", "libffi", "SQLite", "zlib", "expat"):
+            if component.lower() not in text.lower():
+                problems.append(f"{py_license.relative_to(root)} has no notice for {component}")
     for doc in ("LICENSE", "MODEL_LICENSE.md", "THIRD_PARTY_NOTICES.md"):
         if not (root / doc).is_file():
             problems.append(f"missing {doc} next to the executable")

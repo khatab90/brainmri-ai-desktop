@@ -32,6 +32,11 @@ Thumbs.db
 # Logs
 *.log
 
+# Pickled checkpoints are never committed (the app uses safetensors only)
+*.pt
+*.pth
+*.ckpt
+
 # Assembled model files (rebuilt from models/parts by tools/assemble_models.py)
 src/brainmri/resources/models/*.safetensors
 src/brainmri/resources/models/*.tmp

@@ -46,7 +46,7 @@ class ModelCard(Card):
         self.info.set_rows(rows)
         self.error.setVisible(st.state is ModelState.FAILED)
         if st.error:
-            self.error.set_message(st.error, "danger")
+            self.error.set_message(escape(st.error), "danger")
 
 
 class RecentRow(QFrame):
@@ -179,7 +179,7 @@ class DashboardPage(Page):
         status = (f"<b>{n_ok} of {len(checks)} consistency checks passed</b> (recomputed values equal the saved "
                   "values)." if consistent else
                   f"<b>Warning: only {n_ok} of {len(checks)} consistency checks passed</b> — see Evaluation Metrics.")
-        split = b.provenance.get("evaluation_split", "test")
+        split = escape(str(b.provenance.get("evaluation_split", "test")))
         self.eval_banner.set_message(
             f"Saved historical evaluation — recomputed from per-image predictions. Split: <b>{split}</b>, "
             f"n = <b>{b.n_test}</b> images. {status}", "success" if consistent else "danger")

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from brainmri.core.device import DeviceInfo
-from brainmri.core.errors import HistoryError
+from brainmri.core.errors import BrainMRIError, HistoryError
 from brainmri.core.gradcam import GradCamResult, cam_to_original, compute_gradcam, overlay
 from brainmri.core.inference import Prediction, predict
 from brainmri.core.labels import CLASSES, display_name
@@ -66,9 +66,13 @@ class AnalysisService:
             try:
                 self.registry.get(key, self.device.device)
                 errors[key] = None
-            except Exception as e:  # noqa: BLE001 - reported per model, the other may still work
-                log.exception("Model %s failed to load", key)
+            except BrainMRIError as e:   # expected, user-facing (missing file, checksum mismatch, ...)
+                log.error("Model %s failed to load: %s", key, e)
                 errors[key] = str(e)
+            except Exception:  # noqa: BLE001 - reported per model, the other may still work
+                log.exception("Model %s failed to load", key)
+                errors[key] = (f"{MODEL_SPECS[key].display_name} could not be loaded because of an unexpected "
+                               "error; details were written to the log file.")
         if progress:
             progress(2, "Models ready")
         return errors

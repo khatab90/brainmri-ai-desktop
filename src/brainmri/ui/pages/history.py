@@ -22,7 +22,7 @@ from brainmri.ui.controller import AppController
 from brainmri.ui.format import human_bytes, local_time, pct
 from brainmri.ui.pages.results import report_file_name
 from brainmri.ui.theme import Color, Space
-from brainmri.ui.widgets.basic import Card, ElidedLabel, EmptyState, button, label
+from brainmri.ui.widgets.basic import Card, ElidedLabel, EmptyState, button, label, plain_tooltip
 from brainmri.ui.widgets.layouts import FlowLayout
 from brainmri.ui.widgets.page import Page
 
@@ -129,7 +129,7 @@ class HistoryPage(Page):
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setData(_ID_ROLE, rec.id)
-                item.setToolTip(f"#{rec.id} · {rec.image_name}" if c == 1 else text)
+                item.setToolTip(plain_tooltip(f"#{rec.id} · {rec.image_name}" if c == 1 else text))
                 if c in (3, 5):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(r, c, item)

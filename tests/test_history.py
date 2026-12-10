@@ -80,3 +80,24 @@ def test_newer_schema_is_refused(tmp_path):
         c.execute("UPDATE schema_version SET version = 99")
     with pytest.raises(HistoryError, match="newer version"):
         HistoryStore(tmp_path)
+
+
+def test_deleted_rows_leave_no_readable_traces(tmp_path):
+    """Regression: plain SQLite DELETE left file names recoverable in the database's free pages."""
+    s = HistoryStore(tmp_path)
+    secret = "patient_secret_name_4711.png"
+    rid = _add(s, name=secret)
+    _add(s, name="other.png")
+    s.delete(rid)
+    assert secret.encode() not in s.db_path.read_bytes()
+    s.delete_all()
+    assert b"other.png" not in s.db_path.read_bytes() and s.count() == 0
+
+
+def test_delete_all_only_removes_record_folders(tmp_path):
+    s = HistoryStore(tmp_path)
+    rid = _add(s)
+    unrelated = s.files_dir / "keep-me"
+    unrelated.mkdir()
+    s.delete_all()
+    assert not s.folder(rid).exists() and unrelated.is_dir()

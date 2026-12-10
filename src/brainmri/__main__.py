@@ -41,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     _ensure_streams()
-    args, qt_args = build_parser().parse_known_args(sys.argv[1:] if argv is None else argv)
+    args = build_parser().parse_args(sys.argv[1:] if argv is None else argv)
     if args.self_test is not None:
         from brainmri.selftest import run_self_test
         return run_self_test(Path(args.self_test) if args.self_test else None)
@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from brainmri.ui.app import run_gui
     sizes = [s.strip() for s in args.smoke_sizes.split(",") if s.strip()]
-    code = run_gui([sys.argv[0], *qt_args], smoke_dir=smoke_dir, smoke_sizes=sizes)
+    code = run_gui([sys.argv[0]], smoke_dir=smoke_dir, smoke_sizes=sizes)   # no Qt options from the command line
     if temp_data:
         log_file = Path(temp_data) / "logs" / "brainmri.log"
         logging.shutdown()

@@ -1,6 +1,8 @@
 """About: purpose, models, training data, licences, the research disclaimer, and settings."""
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QWidget
@@ -160,7 +162,7 @@ class AboutPage(Page):
         note = dev.note if dev else ""
         self.device_note.setVisible(bool(note))
         if note:
-            self.device_note.set_message(note, "warning")
+            self.device_note.set_message(escape(note), "warning")
 
     def refresh(self) -> None:
         b = self.c.evaluation

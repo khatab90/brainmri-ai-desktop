@@ -7,6 +7,7 @@ referenced by path and SHA-256, never copied.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import threading
@@ -16,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from brainmri.core.errors import HistoryError
+
+_RECORD_DIR = re.compile(r"\d{6,}")   # folder(record_id) names
 
 MIGRATIONS: list[str] = [
     # v1
@@ -85,6 +88,7 @@ class HistoryStore:
         conn = sqlite3.connect(self.db_path, timeout=10)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA secure_delete = ON")   # deleted rows are overwritten, not left in free pages
         try:
             with conn:
                 yield conn
@@ -200,10 +204,16 @@ class HistoryStore:
 
     def delete_all(self) -> int:
         try:
-            with self._lock, self._connect() as c:
-                n = c.execute("DELETE FROM analyses").rowcount
+            with self._lock:
+                with self._connect() as c:
+                    n = c.execute("DELETE FROM analyses").rowcount
+                conn = sqlite3.connect(self.db_path, timeout=10)   # VACUUM cannot run inside a transaction
+                try:
+                    conn.execute("VACUUM")
+                finally:
+                    conn.close()
             for child in self.files_dir.iterdir():
-                if child.is_dir():
+                if child.is_dir() and _RECORD_DIR.fullmatch(child.name):   # only this store's record folders
                     shutil.rmtree(child, ignore_errors=True)
             return n
         except (OSError, sqlite3.Error) as e:

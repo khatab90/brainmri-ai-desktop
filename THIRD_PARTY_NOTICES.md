@@ -32,6 +32,13 @@ The corresponding source code is available from <https://download.qt.io/official
 text it refers to are taken from <https://www.gnu.org/licenses/> (`packaging/third_party/lgpl-3.0.txt`,
 `gpl-3.0.txt`) and installed in `licenses/PySide6_Essentials-*/` and `licenses/shiboken6-*/`.
 
+## Libraries inside the Python runtime and Qt
+
+The Python runtime and the Qt libraries contain further third-party code (for example OpenSSL, libffi, SQLite,
+zlib and expat in CPython; FreeType, HarfBuzz, libpng, libjpeg and PCRE2 in Qt). Their notices are part of the
+Python license file in `licenses/Python-*/` and are listed by Qt at
+<https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
+
 ## Model weights
 
 See `MODEL_LICENSE.md` (CC BY-NC 4.0, non-commercial; attribution to Meta Platforms, Inc. for the ConvNeXt V2

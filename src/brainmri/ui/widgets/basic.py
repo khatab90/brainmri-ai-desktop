@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from html import escape
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPainter
@@ -19,6 +20,11 @@ from PySide6.QtWidgets import (
 
 from brainmri.ui import icons
 from brainmri.ui.theme import Color, Space
+
+
+def plain_tooltip(text: str) -> str:
+    """Tooltip markup that shows ``text`` literally (Qt would otherwise render markup-like text as HTML)."""
+    return f"<p>{escape(text)}</p>" if text else ""
 
 
 def repolish(w: QWidget) -> None:
@@ -280,12 +286,13 @@ class ElidedLabel(QLabel):
         self._full = ""
         self._mode = mode
         self.setProperty("role", role)
+        self.setTextFormat(Qt.TextFormat.PlainText)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setText(text)
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt override
         self._full = text
-        self.setToolTip(text)
+        self.setToolTip(plain_tooltip(text))
         super().setText(text)
         self.update()
 

@@ -107,7 +107,9 @@ def run_gui(argv: list[str], smoke_dir: Path | None = None, smoke_sizes: list[st
     except BrainMRIError as e:
         log.error("Startup failed: %s", e)
         splash.close()
-        QMessageBox.critical(None, f"{APP_NAME} cannot start", str(e))
+        box = QMessageBox(QMessageBox.Icon.Critical, f"{APP_NAME} cannot start", str(e), QMessageBox.StandardButton.Ok)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.exec()
         return 1
     window = MainWindow(controller, restore_geometry=smoke_dir is None)
     window.show()

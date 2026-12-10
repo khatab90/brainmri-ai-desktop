@@ -207,3 +207,33 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
 
     from brainmri.ui.app import UNHANDLED_ERRORS
     assert not UNHANDLED_ERRORS
+
+
+def test_tooltips_and_elided_labels_show_markup_literally(app, qtbot):
+    """Regression: Qt renders markup-like tooltips and AutoText labels as HTML (possible in Linux file names)."""
+    from PySide6.QtCore import Qt
+
+    from brainmri.ui.widgets.basic import ElidedLabel, plain_tooltip
+    assert plain_tooltip("<img src=x>&.png") == "<p>&lt;img src=x&gt;&amp;.png</p>"
+    assert plain_tooltip("") == ""
+    lbl = ElidedLabel("<b>scan</b>.png")
+    qtbot.addWidget(lbl)
+    assert lbl.textFormat() == Qt.TextFormat.PlainText and lbl.toolTip() == plain_tooltip("<b>scan</b>.png")
+
+
+def test_preview_comes_from_the_validated_bytes(app, qtbot, tmp_path, phantom):
+    """Regression: the preview was decoded again by Qt's image plugins, outside the PNG/JPEG/BMP allow-list."""
+    import numpy as np
+
+    from brainmri.ui.controller import AppController
+    from brainmri.ui.settings import AppSettings
+    c = AppController(AppSettings(tmp_path / "settings"), None)
+    path = tmp_path / "phantom.png"
+    Image.fromarray(phantom).save(path)
+    got = {}
+    c.open_image(str(path), lambda o: got.setdefault("opened", o), lambda m: got.setdefault("error", m))
+    qtbot.waitUntil(lambda: bool(got), timeout=10_000)
+    assert "error" not in got
+    opened = got["opened"]
+    assert isinstance(opened.preview, np.ndarray) and np.array_equal(opened.preview, phantom)
+    assert c.shutdown(5000)

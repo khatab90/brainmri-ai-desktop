@@ -157,7 +157,7 @@ class MetricsPage(Page):
         m = ev.metrics
         name = MODEL_SPECS[ev.key].display_name
         desc = html.escape(str(b.provenance.get("evaluation_description", "")))
-        self.banner.set_message(f"<b>{name}</b> · {desc}", "info")
+        self.banner.set_message(f"<b>{escape(name)}</b> · {escape(desc)}", "info")
         ci = ev.saved_metrics.get("test", {}).get("ci95_bootstrap", {})
         for key in ("accuracy", "macro_f1", "roc_auc_ovr_macro"):
             bounds = ci.get(key)
