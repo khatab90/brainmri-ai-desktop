@@ -1,0 +1,34 @@
+{
+  "model": "convnextv2_tiny",
+  "epochs": 30,
+  "batch_size": 64,
+  "lr": 0.0001,
+  "weight_decay": 0.05,
+  "warmup_epochs": 1.0,
+  "label_smoothing": 0.1,
+  "patience": 7,
+  "img_size": 224,
+  "workers": 2,
+  "seed": 42,
+  "no_pretrained": false,
+  "max_steps_per_epoch": 0,
+  "force": false,
+  "timm_name": "convnextv2_tiny.fcmae_ft_in22k_in1k",
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "device": "cuda",
+  "gpu": "Tesla T4",
+  "manifest_sha256": "5070281fac3be49b83bb433feb4544704f95f62fe5f0154c5fb66a7aadace3c4",
+  "n_train": 5486,
+  "n_val": 976,
+  "selection_metric": "val macro-F1 (tie: lower val loss)",
+  "torch": "2.14.1+cu130"
+}

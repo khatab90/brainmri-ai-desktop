@@ -1,0 +1,52 @@
+{
+  "format_version": 1,
+  "models": {
+    "convnextv2_tiny": {
+      "file": "convnextv2_tiny.safetensors",
+      "sha256": "76ae05cbacd26130b9fa0084f1c7ed20e4769a69fe3590a04dd48c36a47750e0",
+      "size": 111498552,
+      "source": {
+        "file": "best.pt",
+        "sha256": "a25054d408db804a63609846e2f3d6516fa433b84a328d089cbab4ac83f142d1",
+        "size": 111554543,
+        "epoch": 9,
+        "split_manifest_sha256": "5070281fac3be49b83bb433feb4544704f95f62fe5f0154c5fb66a7aadace3c4",
+        "val_metrics": {
+          "acc": 0.9702868852459017,
+          "macro_precision": 0.9745559736176648,
+          "macro_recall": 0.9669055476670617,
+          "macro_f1": 0.97045627732984,
+          "macro_auc_ovr": 0.9976526894989175
+        }
+      },
+      "parts": [
+        "convnextv2_tiny.safetensors.part00",
+        "convnextv2_tiny.safetensors.part01",
+        "convnextv2_tiny.safetensors.part02"
+      ]
+    },
+    "resnet50": {
+      "file": "resnet50.safetensors",
+      "sha256": "2302546a78dbb3d17cd484939647873c91c2c51d9869162be90eeec35c6ceccc",
+      "size": 94306984,
+      "source": {
+        "file": "best.pt",
+        "sha256": "d64ce6c21ffca001f426fa3371089b6326bac3a5c443ed89fddbdea80a73c281",
+        "size": 94385727,
+        "epoch": 30,
+        "split_manifest_sha256": "5070281fac3be49b83bb433feb4544704f95f62fe5f0154c5fb66a7aadace3c4",
+        "val_metrics": {
+          "acc": 0.9723360655737705,
+          "macro_precision": 0.9761414977166185,
+          "macro_recall": 0.9719099725940848,
+          "macro_f1": 0.973915023503892,
+          "macro_auc_ovr": 0.9957411531504018
+        }
+      },
+      "parts": [
+        "resnet50.safetensors.part00",
+        "resnet50.safetensors.part01"
+      ]
+    }
+  }
+}

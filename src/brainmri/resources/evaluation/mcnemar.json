@@ -1,0 +1,5 @@
+{
+  "only_convnextv2_tiny": 9,
+  "only_resnet50": 10,
+  "p_value": 1.0
+}

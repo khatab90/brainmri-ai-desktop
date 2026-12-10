@@ -1,0 +1,40 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Build outputs and dependencies (artifacts are published as release assets, not committed)
+dist/
+build/
+out/
+release/
+target/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.gradle/
+
+# Release workflow scratch files
+.release-notes.md
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+
+# Assembled model files (rebuilt from models/parts by tools/assemble_models.py)
+src/brainmri/resources/models/*.safetensors
+src/brainmri/resources/models/*.tmp
+.pytest_cache/
+.ruff_cache/
+*.spec.bak

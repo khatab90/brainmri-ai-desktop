@@ -1,0 +1,34 @@
+{
+  "source": "Original BrainMRI_Project training run (Google Colab, Tesla T4). Files copied unchanged from outputs/<model>/ of that project.",
+  "split_manifest_sha256": "5070281fac3be49b83bb433feb4544704f95f62fe5f0154c5fb66a7aadace3c4",
+  "evaluation_split": "test",
+  "evaluation_description": "Untouched held-out test split, evaluated once after model selection on the validation split (best validation macro-F1). Both models were evaluated on the identical 1,042 images.",
+  "split_method": "Stratified group split (seed 42) after exact-duplicate removal (SHA-256 of bytes and decoded pixels) and near-duplicate grouping (perceptual hash over 8 dihedral variants, verified by thumbnail correlation r >= 0.93, union-find). Each near-duplicate group is kept within one split.",
+  "split_counts": {
+    "train": {"glioma": 1640, "meningioma": 1227, "notumor": 1326, "pituitary": 1293, "total": 5486},
+    "val": {"glioma": 339, "meningioma": 241, "notumor": 179, "pituitary": 217, "total": 976},
+    "test": {"glioma": 333, "meningioma": 254, "notumor": 201, "pituitary": 254, "total": 1042}
+  },
+  "datasets": [
+    {"kaggle": "masoudnickparvar/brain-tumor-mri-dataset", "files": 7200, "license": "CC BY 4.0"},
+    {"kaggle": "iashiqul/mri-image-based-brain-tumor-classification", "files": 7678, "license": "not stated (Kaggle: Unknown)"},
+    {"kaggle": "iashiqul/brain-tumor-mri-image-classification", "files": 3443, "license": "not stated (Kaggle: Unknown)"}
+  ],
+  "files_total": 18321,
+  "unique_images": 7504,
+  "training": {
+    "input": "224x224, 8-bit grayscale (zero-padded square, Lanczos to 256, resized to 224) replicated to 3 channels, ImageNet mean/std",
+    "optimizer": "AdamW, lr 1e-4, weight decay 0.05, 1-epoch warm-up + cosine decay",
+    "loss": "cross-entropy, label smoothing 0.1",
+    "batch_precision": "batch 64, mixed precision (FP16)",
+    "epochs": "max 30, early stopping (patience 7) on validation macro-F1",
+    "augmentation": "random resized crop (0.85-1.0), horizontal flip, +/-10 degree affine, brightness/contrast jitter"
+  },
+  "limitations": [
+    "The datasets contain no patient identifiers; slices of the same patient that look different can fall into different splits, so test scores may be optimistic compared with a patient-level split.",
+    "Labels come from dataset folder names, without clinical re-verification.",
+    "Part of the 'no tumor' images come from different collections and scanners; a model can learn acquisition differences instead of pathology.",
+    "One training run per model (seed 42); bootstrap intervals describe test-set sampling uncertainty, not training variance.",
+    "The McNemar test finds no significant difference between the two models on this test set (p = 1)."
+  ]
+}

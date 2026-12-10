@@ -1,0 +1,33 @@
+{
+  "note": "Softmax outputs of the bundled models for brainmri.selftest.make_phantom() (synthetic, not an MRI), computed in FP32 on CPU (Linux, torch 2.14.1). Used to check that other platforms/builds reproduce the verified numerics.",
+  "phantom": {
+    "convnextv2_tiny": {
+      "probabilities": [
+        0.21098735928535461,
+        0.7558308243751526,
+        0.01516407635062933,
+        0.018017664551734924
+      ],
+      "logits": [
+        0.7367400527000427,
+        2.0127594470977783,
+        -1.89612877368927,
+        -1.7237056493759155
+      ]
+    },
+    "resnet50": {
+      "probabilities": [
+        0.09434553235769272,
+        0.271230012178421,
+        0.5858666300773621,
+        0.04855787009000778
+      ],
+      "logits": [
+        -0.6073295474052429,
+        0.44867366552352905,
+        1.2187986373901367,
+        -1.271537184715271
+      ]
+    }
+  }
+}
