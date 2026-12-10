@@ -38,12 +38,13 @@ def main() -> int:
         if not (res / rel).is_file():
             problems.append(f"missing resource {rel}")
     lic = root / "licenses"
-    for pattern in ("INDEX.md", "Python-*/LICENSE.txt", "PySide6_Essentials-*/lgpl-3.0.txt",
+    for pattern in ("INDEX.md", "Python-[0-9]*/LICENSE.txt", "PySide6_Essentials-*/lgpl-3.0.txt",
                     "PySide6_Essentials-*/gpl-3.0.txt", "shiboken6-*/lgpl-3.0.txt", "shiboken6-*/gpl-3.0.txt",
                     "torchvision-*/torchvision-BSD-3-Clause.txt", "torch-*/*", "timm-*/*"):
         if not list(lic.glob(pattern)):
             problems.append(f"missing license file licenses/{pattern}")
-    for py_dir in lic.glob("Python-*"):
+    # Globs are case-insensitive on Windows: "Python-*" would also match python-dateutil.
+    for py_dir in lic.glob("Python-[0-9]*"):
         text = " ".join(p.read_text(encoding="utf-8", errors="replace") for p in py_dir.glob("*.txt")).lower()
         for component in ("OpenSSL", "libffi", "zlib", "expat", "libmpdec", "bzip2"):
             if component.lower() not in text:
