@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import io
 
-from matplotlib.figure import Figure
 import numpy as np
+from matplotlib.figure import Figure
 from PIL import Image
 
 from brainmri.core.labels import display_name
-
 
 
 def png_bytes(arr: np.ndarray) -> bytes:

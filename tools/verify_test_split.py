@@ -68,8 +68,7 @@ def main() -> int:
                "mean_abs_prob_diff": float(diff.mean()), "argmax_agreement": f"{agree}/{len(uids)}",
                "recomputed": {"accuracy": m.accuracy, "macro_f1": m.macro_f1, "roc_auc_ovr_macro": m.roc_auc_ovr_macro,
                               "confusion_matrix": m.confusion.tolist()},
-               "saved": {"accuracy": s["accuracy"], "macro_f1": s["macro_f1"], "roc_auc_ovr_macro": s["roc_auc_ovr_macro"],
-                         "confusion_matrix": s["confusion_matrix"]}}
+               "saved": {k: s[k] for k in ("accuracy", "macro_f1", "roc_auc_ovr_macro", "confusion_matrix")}}
         rep["confusion_matrix_identical"] = rep["recomputed"]["confusion_matrix"] == s["confusion_matrix"]
         report["models"][key] = rep
         print(f"{key}: {secs:.0f}s, argmax agreement {agree}/{len(uids)}, max |dp| {diff.max():.2e}, "

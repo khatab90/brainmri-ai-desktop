@@ -118,6 +118,7 @@ class AnalysisService:
         if again.file_sha256 != result.image.file_sha256:
             return None
         from PIL import Image, ImageOps
+
         from brainmri.core.preprocessing import to_gray
         with Image.open(path) as im:
             im.load()

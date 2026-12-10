@@ -169,7 +169,8 @@ class HistoryStore:
             row = c.execute("SELECT * FROM analyses WHERE id = ?", (record_id,)).fetchone()
         return self._record(row) if row else None
 
-    def list(self, limit: int | None = None, search: str = "", predicted_class: str | None = None) -> list[HistoryRecord]:
+    def list(self, limit: int | None = None, search: str = "",
+             predicted_class: str | None = None) -> list[HistoryRecord]:
         sql, args = "SELECT * FROM analyses WHERE 1=1", []
         if search:
             sql += " AND image_name LIKE ? ESCAPE '\\'"

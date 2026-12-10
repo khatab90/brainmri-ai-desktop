@@ -67,7 +67,7 @@ markers = [
 qt_api = "pyside6"
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 src = ["src", "tests", "tools"]
 
 [tool.ruff.lint]
