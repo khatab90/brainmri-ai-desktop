@@ -104,7 +104,7 @@ Requirements: Python 3.13 and [uv](https://docs.astral.sh/uv/). Dependencies are
 python tools/assemble_models.py     # join models/parts into the .safetensors files and verify their SHA-256
 uv sync --frozen                    # runtime + development dependencies (CPU PyTorch)
 uv run python -m brainmri           # start the application
-uv run pytest                       # unit, integration and UI tests (real models, offscreen Qt)
+uv run pytest                       # unit, integration and UI tests (real models, headless Qt)
 uv run ruff check src tests tools packaging
 ```
 

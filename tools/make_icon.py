@@ -8,7 +8,6 @@ for the Windows executable and installer. Run after changing the SVG:
 from __future__ import annotations
 
 import io
-import os
 import sys
 from pathlib import Path
 
@@ -31,7 +30,8 @@ def render(size: int) -> Image.Image:
 
 
 def main() -> int:
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from brainmri.headless import use_headless_platform
+    use_headless_platform()
     from PySide6.QtGui import QGuiApplication
 
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])  # noqa: F841 - needed for QPixmap

@@ -45,9 +45,7 @@ jobs:
       - name: Lint
         run: uv run ruff check src tests tools packaging
 
-      - name: Tests (real models, CPU)
-        env:
-          QT_QPA_PLATFORM: offscreen
+      - name: Tests (real models, CPU, native Qt platform)
         run: uv run pytest -q -rs --junitxml=test-results.xml
 
       - name: Package with PyInstaller (one-folder)

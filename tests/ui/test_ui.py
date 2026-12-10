@@ -1,4 +1,4 @@
-"""Desktop UI tests (pytest-qt, offscreen). The end-to-end test drives the real window with the bundled models."""
+"""Desktop UI tests (pytest-qt, headless Qt platform); the end-to-end test drives the real window and models."""
 from __future__ import annotations
 
 import json

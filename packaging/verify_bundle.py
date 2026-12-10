@@ -48,8 +48,6 @@ def main() -> int:
     plugins = list(internal.rglob("qwindows.dll" if sys.platform == "win32" else "libqxcb.so"))
     if not plugins:
         problems.append("Qt platform plugin not bundled")
-    if not list(internal.rglob("qoffscreen*")):
-        problems.append("Qt offscreen platform plugin not bundled (needed for --self-test)")
     if list(root.rglob("*.pt")) or list(root.rglob("*.pth")):
         problems.append("pickle checkpoints must not be shipped")
     size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())

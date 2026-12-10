@@ -8,7 +8,6 @@ Exit code 0 only if every check passed.
 from __future__ import annotations
 
 import json
-import os
 import platform
 import sys
 import tempfile
@@ -39,7 +38,8 @@ def make_phantom(size: int = 256) -> np.ndarray:
 
 
 def run_self_test(out: Path | None = None) -> int:
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from brainmri.headless import use_headless_platform
+    use_headless_platform()
     from brainmri import __version__
     report: dict = {"version": __version__, "python": sys.version.split()[0], "platform": platform.platform(),
                     "frozen": bool(getattr(sys, "frozen", False)), "checks": {}, "phantom": {}}
@@ -108,10 +108,12 @@ def run_self_test(out: Path | None = None) -> int:
             if again.primary.probabilities != res.primary.probabilities:
                 raise RuntimeError("history round trip changed the probabilities")
             pdf = write_pdf_report(Path(tmp) / "report.pdf", again, svc, load_evaluation_bundle(evaluation_dir()))
-            head = pdf.read_bytes()[:5]
-            if head != b"%PDF-":
+            data = pdf.read_bytes()
+            if data[:5] != b"%PDF-":
                 raise RuntimeError("report is not a PDF")
-            return {"record_id": rid, "pdf_bytes": pdf.stat().st_size}
+            if b"/FontFile" not in data:   # no embedded font = no readable text (e.g. Qt found no fonts)
+                raise RuntimeError("report PDF contains no embedded font, so its text is missing")
+            return {"record_id": rid, "pdf_bytes": len(data)}
     check("history_and_report", history_and_report)
 
     report["ok"] = all(c["ok"] for c in checks.values())

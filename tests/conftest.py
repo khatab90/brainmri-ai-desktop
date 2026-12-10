@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from brainmri.headless import use_headless_platform
+
+use_headless_platform()   # offscreen, or the native platform on Windows (offscreen has no fonts there)
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 from pathlib import Path  # noqa: E402
