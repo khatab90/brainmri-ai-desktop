@@ -210,8 +210,8 @@ QPushButton[segment="only"] { border-radius: 0px; padding: 6px 14px; margin: 0px
 QPushButton[segment="first"] { border-top-left-radius: ${RS}px; border-bottom-left-radius: ${RS}px; }
 QPushButton[segment="last"] { border-top-right-radius: ${RS}px; border-bottom-right-radius: ${RS}px; }
 QPushButton[segment="only"] { border-radius: ${RS}px; }
-QPushButton[segmented="true"]:checked { background: $PRIMARY; color: #FFFFFF; border-color: $PRIMARY;
-    font-weight: 600; }
+/* No font-weight change when checked: the button is sized for the regular weight and bold text would be clipped. */
+QPushButton[segmented="true"]:checked { background: $PRIMARY; color: #FFFFFF; border-color: $PRIMARY; }
 QPushButton[segmented="true"]:checked:disabled { background: $BORDER_STRONG; color: #FFFFFF; }
 
 /* ---- inputs ---- */

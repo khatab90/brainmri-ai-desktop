@@ -122,6 +122,24 @@ def test_card_with_empty_subtitle_can_be_updated(app, qtbot):
     assert Card("No subtitle").subtitle_label is None
 
 
+def test_checked_segment_keeps_the_width_it_was_sized_for(app):
+    """Regression: the checked segment switched to a bolder font than its size hint was computed with, so its
+    text was clipped on Windows ("ConvNeXt V2 Tiny" on the metrics page). Qt applies pseudo-state fonts only
+    when painting, so the rule itself is checked."""
+    import re
+
+    from brainmri.ui import theme
+    rules = re.findall(r"([^{}]*):checked[^{}]*\{([^}]*)\}", theme.stylesheet())
+    segment_rules = [body for selector, body in rules if "segmented" in selector]
+    assert segment_rules
+    assert not any(re.search(r"font(-weight|-size)?\s*:", body) for body in segment_rules)
+
+
+def test_cpu_device_label_grammar():
+    from brainmri.core.device import cpu_label
+    assert cpu_label(1) == "CPU (1 thread)" and cpu_label(4) == "CPU (4 threads)"
+
+
 def test_charts_ignore_a_user_matplotlib_dpi(app, qtbot, monkeypatch):
     """Regression: a matplotlibrc with figure.dpi=200 made every chart's text twice as large."""
     from brainmri.ui.theme import CHART_DPI

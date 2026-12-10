@@ -31,4 +31,8 @@ def resolve_device(preference: str = "auto") -> DeviceInfo:
     if pref == "cuda":
         note = ("CUDA was requested but is not available (no NVIDIA GPU, no driver, or a CPU-only PyTorch "
                 "build); using the CPU.")
-    return DeviceInfo(torch.device("cpu"), f"CPU ({torch.get_num_threads()} threads)", note)
+    return DeviceInfo(torch.device("cpu"), cpu_label(torch.get_num_threads()), note)
+
+
+def cpu_label(threads: int) -> str:
+    return f"CPU ({threads} thread{'' if threads == 1 else 's'})"
