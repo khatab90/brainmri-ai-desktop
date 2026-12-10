@@ -20,6 +20,7 @@ from brainmri.core.visualization import gradcam_figure_png, png_bytes, read_png_
 from brainmri.storage.history import HistoryRecord, HistoryStore
 
 log = logging.getLogger(__name__)
+_WARM_UP_INPUT = np.full((256, 256), 128, dtype=np.uint8)
 INPUT_FILE = "input_256.png"
 
 
@@ -31,6 +32,7 @@ class AnalysisResult:
     gradcams: dict[tuple[str, int], GradCamResult] = field(default_factory=dict)
     record_id: int | None = None
     gradcam_file: str | None = None
+    device_label: str = ""                       # e.g. "CPU (4 threads)", as shown everywhere in the UI
 
     @property
     def primary(self) -> Prediction:
@@ -64,7 +66,8 @@ class AnalysisService:
             if progress:
                 progress(i, f"Loading {MODEL_SPECS[key].display_name}…")
             try:
-                self.registry.get(key, self.device.device)
+                model = self.registry.get(key, self.device.device)
+                predict(model, _WARM_UP_INPUT)   # first forward pass is slow (allocations, kernel selection)
                 errors[key] = None
             except BrainMRIError as e:   # expected, user-facing (missing file, checksum mismatch, ...)
                 log.error("Model %s failed to load: %s", key, e)
@@ -91,7 +94,8 @@ class AnalysisService:
         if baseline is not None:
             preds[BASELINE_KEY] = predict(baseline, image.gray256)
         result = AnalysisResult(image=image, predictions=preds,
-                                created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"))
+                                created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                                device_label=self.device.label)
         self.gradcam(result, PRIMARY_KEY, preds[PRIMARY_KEY].predicted_index)
         log.info("Analysed image sha256 %s…: %s %.3f (%.0f ms)", image.file_sha256[:12],
                  preds[PRIMARY_KEY].predicted_class, preds[PRIMARY_KEY].confidence, preds[PRIMARY_KEY].inference_ms)
@@ -141,7 +145,8 @@ class AnalysisService:
             created_at=result.created_at, image_name=img.file_name,
             image_path=str(img.path) if img.path else None, image_sha256=img.file_sha256,
             image_width=img.width, image_height=img.height, primary_model=PRIMARY_KEY,
-            predicted_class=p.predicted_class, confidence=p.confidence, device=self.device.label,
+            predicted_class=p.predicted_class, confidence=p.confidence,
+            device=result.device_label or self.device.label,
             inference_ms=p.inference_ms, predictions=[pr.to_dict() for pr in result.predictions.values()],
             warnings=list(img.warnings), files=files, input_file=INPUT_FILE, gradcam_target=CLASSES[target],
             gradcam_file=cam_name, note=note)
@@ -168,7 +173,7 @@ class AnalysisService:
                         warnings=tuple(rec.warnings))
         preds = {d["model_key"]: Prediction.from_dict(d) for d in rec.predictions}
         return AnalysisResult(image=image, predictions=preds, created_at=rec.created_at, record_id=rec.id,
-                              gradcam_file=rec.gradcam_file)
+                              gradcam_file=rec.gradcam_file, device_label=rec.device)
 
     def summary_text(self, result: AnalysisResult) -> str:
         p = result.primary

@@ -92,3 +92,12 @@ def test_report_significance_sentence_follows_the_p_value(service, phantom_file,
     significant = replace(bundle, mcnemar=McNemarResult(only_a=30, only_b=5, p_value=1.6e-5))
     html = build_report_html(res, service, significant, QTextDocument())
     assert "a statistically significant difference" in html and "no statistically significant" not in html
+
+
+def test_device_label_is_the_same_everywhere(service, phantom_file, qapp):
+    """Regression (QA-D5): Results and the PDF showed "cpu" while the rest of the UI showed the device label."""
+    res = service.analyze(service.open_image(phantom_file))
+    assert res.device_label == service.device.label
+    rid = service.save(res)
+    assert service.history.get(rid).device == res.device_label
+    assert service.open_saved(rid).device_label == res.device_label

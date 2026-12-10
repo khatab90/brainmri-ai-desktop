@@ -48,10 +48,11 @@ automatic detection of whether an image is a brain MRI (impossible to guarantee;
 - **FR-1:** Given a PNG/JPG/JPEG/BMP file, when selected, then a preview and file details appear; given a corrupted,
   truncated, empty, < 32 px, blank, or GIF-disguised file, then a specific error appears and nothing crashes; the
   file's bytes and mtime are unchanged afterwards (`tests/test_preprocessing.py`).
-- **FR-2:** The app's `to_gray`/`square_resize` are AST-identical to the original training code and produce
-  pixel-identical results on random images; the 256→224 resize equals torchvision's evaluation transform; re-running
-  both models through the app pipeline on the 1,042 original test images reproduces every saved predicted label
-  (`tests/test_dataset_verification.py`, run with the original cache).
+- **FR-2:** The app's `to_gray`/`square_resize` are copied verbatim from the original training code (checked once
+  during development: AST-identical, pixel-identical on 180 random images — recorded in the factory log, not an
+  automated test); the 256→224 resize equals torchvision's evaluation transform (`tests/test_preprocessing.py`);
+  re-running both models through the app pipeline on the 1,042 original test images reproduces every saved
+  predicted label (`tests/test_dataset_verification.py`, run with the original cache).
 - **FR-3:** Loading verifies size, SHA-256, `timm_name`, class order and a strict state_dict match; a corrupted or
   mismatched file is refused with a clear message (`tests/test_models.py`).
 - **FR-4/5:** Probabilities sum to 1, the predicted class is the argmax, timing and device are shown; requesting CUDA

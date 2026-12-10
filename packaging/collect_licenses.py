@@ -83,6 +83,8 @@ def main() -> int:
         target = out / f"Python-{version}"
         target.mkdir(exist_ok=True)
         shutil.copy(py, target / "LICENSE.txt")
+        # The Windows python.org build's LICENSE.txt omits most incorporated libraries (OpenSSL, zlib, expat, ...).
+        shutil.copy(THIRD_PARTY / "python-incorporated-software.txt", target / "INCORPORATED-SOFTWARE.txt")
         index.append(f"- Python {version} runtime: PSF-2.0 (1 file(s))")
     for dist in runtime_distributions():
         name, key = dist.metadata["Name"], canonicalize_name(dist.metadata["Name"])

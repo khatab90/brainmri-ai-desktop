@@ -36,7 +36,7 @@ class DropZone(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.XL)
         lay.setSpacing(Space.M)
-        self.preview = ImageView("", min_height=220, max_height=520)
+        self.preview = ImageView("", min_height=200, max_height=420)
         self.preview.hide()
         lay.addWidget(self.preview)
         self.icon = QLabel()

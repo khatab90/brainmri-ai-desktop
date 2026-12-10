@@ -30,6 +30,7 @@ SUPPORTED_EXTENSIONS: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp")
 CACHE_SIZE = 256          # side of the square grayscale image the models were trained from
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 25_000_000   # refuse decompression bombs well below Pillow's own limit
+ELONGATED_RATIO = 2.0     # warn when the long side exceeds this multiple of the short side
 MAX_SIDE = 8192           # bounds the padded square (max side squared) and derived arrays
 OPEN_FORMATS = ("PNG", "JPEG", "BMP")              # the only Pillow decoders that may ever run
 ALLOWED_FORMATS = (*OPEN_FORMATS, "MPO")           # MPO = multi-picture JPEG, produced by the JPEG opener
@@ -136,6 +137,11 @@ def load_image_bytes(data: bytes, file_name: str, path: Path | None = None) -> L
     if was_color:
         warnings.append("The image contains colour. Brain MRI slices are normally grayscale; the image was "
                         "converted to grayscale exactly as in training, but it may not be an MRI slice.")
+    h, w = arr.shape
+    if max(w, h) > ELONGATED_RATIO * min(w, h):
+        warnings.append(f"The image is {w} × {h} pixels. It is zero-padded to a square exactly as in training, so the "
+                        f"content fills only {min(w, h) / max(w, h):.0%} of the model input; the training slices were "
+                        "close to square, so the prediction may be unreliable.")
     gray256 = np.asarray(square_resize(gray), dtype=np.uint8).copy()
     return LoadedImage(path=path, file_name=file_name, file_sha256=hashlib.sha256(data).hexdigest(),
                        file_size=len(data), format=fmt, mode=mode, width=im.width, height=im.height,

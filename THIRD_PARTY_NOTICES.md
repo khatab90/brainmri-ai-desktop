@@ -34,10 +34,11 @@ text it refers to are taken from <https://www.gnu.org/licenses/> (`packaging/thi
 
 ## Libraries inside the Python runtime and Qt
 
-The Python runtime and the Qt libraries contain further third-party code (for example OpenSSL, libffi, SQLite,
-zlib and expat in CPython; FreeType, HarfBuzz, libpng, libjpeg and PCRE2 in Qt). Their notices are part of the
-Python license file in `licenses/Python-*/` and are listed by Qt at
-<https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
+The Python runtime contains further third-party code (OpenSSL, libffi, zlib, expat, libmpdec, bzip2, SQLite,
+liblzma and others). Because the Windows Python build's own `LICENSE.txt` omits most of them, their notices are
+shipped in `licenses/Python-*/INCORPORATED-SOFTWARE.txt` (from the CPython documentation and the bzip2 license;
+`packaging/third_party/python-incorporated-software.txt`). The Qt libraries contain FreeType, HarfBuzz, libpng,
+libjpeg, PCRE2 and others, listed by Qt at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 
 ## Model weights
 

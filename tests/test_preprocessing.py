@@ -187,3 +187,10 @@ def test_extreme_aspect_ratio_is_refused():
     """Regression (security review L1): the padded square must stay bounded."""
     with pytest.raises(ImageValidationError, match="per side"):
         load_image_bytes(_png(np.zeros((40, 9000), np.uint8) + _noise(40, 9000) // 2), "wide.png")
+
+
+def test_elongated_image_is_accepted_with_a_warning():
+    """Regression (QA-D6): an 8192 x 32 strip filled ~1 px of the model input without any warning."""
+    img = load_image_bytes(_png(_noise(40, 400)), "strip.png")
+    assert any("400 × 40" in w and "10%" in w for w in img.warnings)
+    assert not load_image_bytes(_png(_noise(300, 400)), "normal.png").warnings

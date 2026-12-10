@@ -117,7 +117,7 @@ class ResultsPage(Page):
         self.timing.set_rows([
             ("Image", r.image.file_name), ("Analysed", local_time(r.created_at, seconds=True)),
             ("Inference time", f"{p.inference_ms:.0f} ms"), ("Preprocessing", f"{p.preprocess_ms:.0f} ms"),
-            ("Device", p.device)])
+            ("Device", r.device_label or p.device)])
         self.bars.set_values(list(zip(display_names(), p.probabilities, strict=True)), p.predicted_index)
         self.warnings.setVisible(bool(r.image.warnings))
         self.warnings.set_message("<b>Input warnings:</b> " + " ".join(escape(w) for w in r.image.warnings), "warning")

@@ -8,6 +8,8 @@ import matplotlib
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
+from brainmri.paths import resources_dir
+
 
 class Color:
     """Colour tokens. Text colours meet WCAG AA (>= 4.5:1) on their intended backgrounds."""
@@ -217,6 +219,16 @@ QLineEdit, QComboBox, QSpinBox { background: $SURFACE; border: 1px solid $BORDER
     padding: 6px 8px; min-height: 20px; selection-background-color: $PRIMARY; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid $PRIMARY; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: $DISABLED_BG; color: $DISABLED_TEXT; }
+QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }
+QComboBox::down-arrow { image: url("$ARROW_DOWN"); width: 12px; height: 12px; }
+QSpinBox { padding-right: 24px; }
+QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: border; width: 22px; border: none;
+    border-left: 1px solid $BORDER; background: transparent; }
+QSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: ${RS}px; }
+QSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: ${RS}px; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: $PRIMARY_SOFT; }
+QSpinBox::up-arrow { image: url("$ARROW_UP"); width: 10px; height: 10px; }
+QSpinBox::down-arrow { image: url("$ARROW_DOWN"); width: 10px; height: 10px; }
 QComboBox QAbstractItemView { background: $SURFACE; border: 1px solid $BORDER_STRONG;
     selection-background-color: $PRIMARY_SOFT; selection-color: $TEXT; outline: none; }
 
@@ -252,6 +264,9 @@ def tokens() -> dict[str, str]:
     values = {k: v for k, v in vars(Color).items() if not k.startswith("_")}
     values.update({k: str(v) for k, v in vars(FontSize).items() if not k.startswith("_")})
     values.update({"RS": str(Radius.S), "RM": str(Radius.M), "RL": str(Radius.L), "FONT": ui_font_family()})
+    icons = resources_dir() / "icons"   # stylesheet sub-control arrows must be image files
+    values.update({"ARROW_DOWN": (icons / "chevron-down.svg").as_posix(),
+                   "ARROW_UP": (icons / "chevron-up.svg").as_posix()})
     return values
 
 

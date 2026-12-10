@@ -97,7 +97,8 @@ class DashboardPage(Page):
         self.progress_text = label("", "muted")
         self.body.addWidget(self.progress_text)
         self.body.addWidget(self.progress)
-        grid = ResponsiveGridLayout(min_column_width=340, max_columns=2)
+        # Wide enough for "convnextv2_tiny.fcmae_ft_in22k_in1k" on one line; narrower windows stack the cards.
+        grid = ResponsiveGridLayout(min_column_width=440, max_columns=2)
         self.model_cards = {k: ModelCard(k) for k in controller.models}
         for card in self.model_cards.values():
             grid.addWidget(card)

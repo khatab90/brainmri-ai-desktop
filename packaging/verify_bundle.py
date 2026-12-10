@@ -30,7 +30,8 @@ def main() -> int:
                 h.update(block)
         if h.hexdigest() != entry["sha256"]:
             problems.append(f"model {key} checksum mismatch")
-    for rel in ["evaluation/provenance.json", "evaluation/mcnemar.json", "icons/app.ico", "icons/app.png"] + [
+    for rel in ["evaluation/provenance.json", "evaluation/mcnemar.json", "icons/app.ico", "icons/app.png",
+                "icons/chevron-down.svg", "icons/chevron-up.svg"] + [
             f"evaluation/{k}/{n}" for k in ("convnextv2_tiny", "resnet50")
             for n in ("test_predictions.csv", "test_metrics.json", "train_config.json", "best_val_metrics.json",
                       "history.csv")]:
@@ -42,11 +43,11 @@ def main() -> int:
                     "torchvision-*/torchvision-BSD-3-Clause.txt", "torch-*/*", "timm-*/*"):
         if not list(lic.glob(pattern)):
             problems.append(f"missing license file licenses/{pattern}")
-    for py_license in lic.glob("Python-*/LICENSE.txt"):
-        text = py_license.read_text(encoding="utf-8", errors="replace")
-        for component in ("OpenSSL", "libffi", "SQLite", "zlib", "expat"):
-            if component.lower() not in text.lower():
-                problems.append(f"{py_license.relative_to(root)} has no notice for {component}")
+    for py_dir in lic.glob("Python-*"):
+        text = " ".join(p.read_text(encoding="utf-8", errors="replace") for p in py_dir.glob("*.txt")).lower()
+        for component in ("OpenSSL", "libffi", "zlib", "expat", "libmpdec", "bzip2"):
+            if component.lower() not in text:
+                problems.append(f"{py_dir.relative_to(root)} has no notice for {component}")
     for doc in ("LICENSE", "MODEL_LICENSE.md", "THIRD_PARTY_NOTICES.md"):
         if not (root / doc).is_file():
             problems.append(f"missing {doc} next to the executable")

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import os
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -83,7 +85,8 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, evaluati
         parts.append("<p class='note'><b>Input warnings:</b> " + _e(" ".join(img.warnings)) + "</p>")
     parts += ["<h2>2. Prediction — primary model</h2>",
               f"<p class='pred'>{_e(display_name(p.predicted_index))} — {p.confidence:.1%}</p>",
-              f"<p class='sub'>{_e(primary_spec.display_name)} · device {_e(p.device)} · inference "
+              f"<p class='sub'>{_e(primary_spec.display_name)} · device {_e(result.device_label or p.device)} · "
+              "inference "
               f"{p.inference_ms:.0f} ms (+ {p.preprocess_ms:.0f} ms preprocessing)</p>",
               "<table class='grid'><tr><th>Class</th><th>Softmax score</th></tr>"]
     for i, c in enumerate(CLASSES):
@@ -155,10 +158,17 @@ def write_pdf_report(path: str | Path, result: AnalysisResult, service: Analysis
     out = Path(path)
     if out.suffix.lower() != ".pdf":
         out = out.with_suffix(".pdf")
+    if not out.parent.is_dir():
+        raise ReportError(f"The folder {out.parent} does not exist.")
+    if out.is_dir():
+        raise ReportError(f"{out} is a folder; choose a file name for the report.")
+    # Qt reports nothing when it cannot open the output file, so the report is written to a new temporary file
+    # next to the target and moved into place: a locked or read-only target then fails visibly.
+    tmp = out.with_name(f".{out.stem}.{uuid.uuid4().hex[:8]}.tmp.pdf")
     try:
         doc = QTextDocument()
         doc.setHtml(build_report_html(result, service, evaluation, doc))
-        writer = QPdfWriter(str(out))
+        writer = QPdfWriter(str(tmp))
         writer.setTitle(f"{APP_NAME} analysis report — {result.image.file_name}")
         writer.setCreator(f"{APP_NAME} {__version__}")
         writer.setResolution(144)
@@ -168,8 +178,17 @@ def write_pdf_report(path: str | Path, result: AnalysisResult, service: Analysis
         doc.setPageSize(QSizeF(rect.width(), rect.height()))
         doc.print_(writer)
         del writer   # flushes and closes the file
+        if not tmp.is_file() or tmp.stat().st_size == 0:
+            raise ReportError(f"The PDF report could not be written in {out.parent} (is the folder writable?).")
+        if out.exists() and not os.access(out, os.W_OK):
+            raise ReportError(f"{out.name} exists and is read-only; choose another file name.")
+        os.replace(tmp, out)
+    except ReportError:
+        raise
+    except PermissionError as e:
+        raise ReportError(f"{out.name} could not be replaced; it may be open in another program ({e.strerror}).") from e
     except Exception as e:  # noqa: BLE001
         raise ReportError(f"Could not write the PDF report to {out}: {e}") from e
-    if not out.is_file() or out.stat().st_size == 0:
-        raise ReportError(f"The PDF report {out} was not created.")
+    finally:
+        tmp.unlink(missing_ok=True)
     return out
