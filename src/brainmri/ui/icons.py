@@ -43,6 +43,13 @@ _PATHS: dict[str, str] = {
             '<path d="M7 12h10"/>',
     "refresh": '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 3.5v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3.5M20 20.5v-4h-4"/>',
     "external": '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    "settings": '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/>'
+                '<path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1'
+                'M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    "circle": '<circle cx="12" cy="12" r="7.5"/>',
+    "active": '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3.2" fill="%C%"/>',
+    "chevron-right": '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    "chevron-down": '<path d="M5.5 9l6.5 6.5L18.5 9"/>',
     "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
 }
 

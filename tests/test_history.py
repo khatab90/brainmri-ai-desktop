@@ -101,3 +101,18 @@ def test_delete_all_only_removes_record_folders(tmp_path):
     unrelated.mkdir()
     s.delete_all()
     assert not s.folder(rid).exists() and unrelated.is_dir()
+
+
+def test_class_counts_and_stored_input_path(tmp_path):
+    s = HistoryStore(tmp_path)
+    assert s.class_counts() == {}
+    a = _add(s, "a.png", "glioma")
+    _add(s, "b.png", "glioma")
+    _add(s, "c.png", "pituitary")
+    assert s.class_counts() == {"glioma": 2, "pituitary": 1}
+    rec = s.get(a)
+    path = s.input_image_path(rec)
+    assert path == s.folder(a) / "input_256.png" and path.read_bytes() == b"png"
+    from dataclasses import replace
+    assert s.input_image_path(replace(rec, input_file="../escape.png")) is None   # never leaves the folder
+    assert s.input_image_path(replace(rec, input_file="")) is None

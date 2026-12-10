@@ -26,16 +26,22 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
 
 ## Features
 
+- **Dashboard** — number of saved analyses, the last analysis, model readiness, recent analyses with thumbnails.
 - **New analysis** — open or drag in a PNG, JPEG or BMP slice. The file is validated (format, size, decoding)
-  and read, never modified.
-- **Results** — predicted class, softmax probabilities of all four classes, inference time and device.
+  and read, never modified; a step-by-step status shows what happens.
+- **Results** — the image large (MRI or Grad-CAM view), predicted class, softmax probabilities of all four
+  classes; inference time and device in a collapsible details section.
 - **Explainability** — Grad-CAM for either model and any target class, overlaid on the original image, with
   adjustable opacity and PNG export.
 - **Model comparison** — both models on the current image, plus their test-set metrics and a paired McNemar test.
 - **Evaluation metrics** — accuracy, macro precision/recall/F1, ROC-AUC (one-vs-rest), confusion matrices, ROC and
   training curves on the original held-out test split (1,042 images), recomputed from the saved per-image
   predictions and cross-checked against the saved results.
-- **History** — saved analyses in a local SQLite database with search, class filter, PDF export and deletion.
+- **History** — saved analyses in a local SQLite database with thumbnails, search, class filter, PDF export and
+  deletion; original images that were moved or deleted are reported as missing.
+- **Settings** — inference device and the locations of the log, data and settings files.
+- The window layout is fixed: sidebar, page header and status bar stay in place, and long content scrolls inside
+  its own panel, table or tab. Every page fits windows from 1024 × 680 up.
 - **PDF report** — input, prediction, baseline comparison, Grad-CAM, model information and model-level
   evaluation, with the disclaimer.
 - CUDA is used automatically when a CUDA build of PyTorch and an NVIDIA GPU are available; otherwise the CPU.
@@ -68,7 +74,7 @@ channels and ImageNet-normalized — identical to training. Inference runs in FP
 4. Review **Results**, **Explainability** and **Model Comparison**; **Save to history** or **Export PDF report**.
 
 Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export PDF,
-`Ctrl+1` … `Ctrl+8` switch pages.
+`Ctrl+1` … `Ctrl+9` switch pages.
 
 ### Data stored on your computer
 

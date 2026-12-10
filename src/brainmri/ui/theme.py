@@ -52,13 +52,13 @@ class FontSize:
     """Pixel sizes (device-independent; Qt scales them with the display scale factor)."""
 
     CAPTION = 12
-    BODY = 13
-    BODY_LG = 14
-    H3 = 15
+    BODY = 14
+    BODY_LG = 15
+    H3 = 16
     H2 = 18
-    H1 = 24
-    KPI = 26
-    DISPLAY = 32
+    H1 = 22
+    KPI = 24
+    DISPLAY = 30
 
 
 class Space:
@@ -132,9 +132,33 @@ QToolTip { background: $TEXT; color: #FFFFFF; border: none; padding: 6px 8px; bo
 #Sidebar QPushButton[nav="true"]:checked { background: $PRIMARY; color: #FFFFFF; font-weight: 600; }
 #Sidebar QPushButton[nav="true"]:focus { outline: none; }
 
-/* ---- page scaffold ---- */
-QScrollArea[page="true"] { background: $BG; border: none; }
+/* ---- page scaffold: fixed header bar, body that fits the window, internal scroll panels ---- */
+QWidget[page="true"] { background: $BG; }
+#PageHeader { background: $SURFACE; border: none; border-bottom: 1px solid $BORDER; }
+#PageHeader QLabel { background: transparent; }
+QScrollArea[pagescroll="true"] { background: $BG; border: none; }
 #PageBody { background: $BG; }
+QScrollArea[scrollpanel="true"] { background: transparent; border: none; }
+#ScrollPanelBody { background: transparent; }
+QPushButton[disclosure="true"] { background: transparent; border: none; text-align: left; padding: 6px 0px;
+    font-size: ${H3}px; font-weight: 600; color: $TEXT; }
+QPushButton[disclosure="true"]:hover { color: $PRIMARY_TEXT; }
+QPushButton[disclosure="true"]:focus { color: $PRIMARY_TEXT; }
+QPushButton[link="true"] { background: transparent; border: none; padding: 2px 0px; color: $PRIMARY_TEXT;
+    text-align: left; }
+QPushButton[link="true"]:hover { text-decoration: underline; }
+QPushButton[link="true"]:disabled { color: $DISABLED_TEXT; background: transparent; }
+
+/* ---- tabs (selected tab keeps its weight so its text is never clipped) ---- */
+QTabWidget::pane { border: none; border-top: 1px solid $BORDER; background: transparent; top: -1px; }
+QTabWidget::tab-bar { left: 0px; }
+QTabBar { background: transparent; }
+QTabBar::tab { background: transparent; color: $TEXT_SECONDARY; border: none; border-bottom: 3px solid transparent;
+    padding: 8px 14px; margin-right: 2px; font-size: ${BODY_LG}px; }
+QTabBar::tab:hover:!selected { color: $TEXT; border-bottom: 3px solid $BORDER_STRONG; }
+QTabBar::tab:selected { color: $PRIMARY_TEXT; border-bottom: 3px solid $PRIMARY; }
+QTabBar::tab:disabled { color: $DISABLED_TEXT; }
+QTabBar QToolButton { background: $SURFACE; border: 1px solid $BORDER; border-radius: 4px; }
 QLabel[role="h1"] { font-size: ${H1}px; font-weight: 600; color: $TEXT; }
 QLabel[role="subtitle"] { font-size: ${BODY_LG}px; color: $TEXT_SECONDARY; }
 QLabel[role="section"] { font-size: ${H2}px; font-weight: 600; color: $TEXT; }
@@ -146,6 +170,8 @@ QLabel[role="secondary"] { font-size: ${BODY}px; color: $TEXT_SECONDARY; }
 QLabel[role="muted"] { font-size: ${CAPTION}px; color: $TEXT_MUTED; }
 QLabel[role="caption"] { font-size: 11px; font-weight: 600; color: $TEXT_MUTED; letter-spacing: 0.5px; }
 QLabel[role="kpi"] { font-size: ${KPI}px; font-weight: 600; color: $TEXT; }
+QLabel[role="kpi-sm"] { font-size: ${H2}px; font-weight: 600; color: $TEXT; }
+QLabel[role="thumb"] { background: $IMAGE_BG; border-radius: 4px; color: #9FB0CC; font-size: 11px; }
 QLabel[role="display"] { font-size: ${DISPLAY}px; font-weight: 700; color: $TEXT; }
 QLabel[role="mono"] { font-family: "DejaVu Sans Mono", "Consolas", monospace; font-size: ${CAPTION}px;
     color: $TEXT_SECONDARY; }
@@ -242,6 +268,9 @@ QHeaderView::section { background: #EEF2F8; color: $TEXT_SECONDARY; font-weight:
 /* ---- progress, status bar, scrollbars ---- */
 QProgressBar { background: $TRACK; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }
 QProgressBar::chunk { background: $PRIMARY; border-radius: 4px; }
+QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
+QScrollBar::handle:horizontal { background: #C3CCDA; border-radius: 4px; min-width: 32px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
 QStatusBar { background: $SURFACE; border-top: 1px solid $BORDER; }
 QStatusBar QLabel { color: $TEXT_SECONDARY; font-size: ${CAPTION}px; padding: 0px 8px; }
 QStatusBar::item { border: none; }

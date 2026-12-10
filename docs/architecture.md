@@ -11,7 +11,7 @@ thread; results come back through Qt signals.
 ```
 ┌────────────────────────── Presentation (brainmri.ui) ──────────────────────────┐
 │ MainWindow · sidebar navigation · pages (Dashboard, Analysis, Results,          │
-│ Explainability, Comparison, Evaluation, History, About) · charts · worker      │
+│ Explainability, Comparison, Evaluation, History, Settings, About) · worker     │
 └───────────────▲───────────────────────────────────────────────┬────────────────┘
                 │ Qt signals (results / errors / progress)       │ calls
 ┌───────────────┴──────────── Services (brainmri.services) ──────▼────────────────┐
@@ -178,3 +178,16 @@ LGPL Qt libraries replaceable. Inno Setup provides a per-user installer (no admi
 ### ADR-9: Local SQLite history storing only derived 256 px inputs
 Enables exact reopening/re-explaining while avoiding copies of large original images; originals are referenced by
 path and SHA-256 (full-resolution overlays are used only if the original still exists unchanged).
+
+### ADR-10: Fixed application layout with internal scroll areas (0.2.0)
+In 0.1.0 every page was one tall `QScrollArea`, so the whole page (title and actions included) scrolled like a web
+page. From 0.2.0 the window has a fixed frame: menu bar, sidebar, a per-page header bar (title, subtitle, page
+actions) and the status bar never move. Each page arranges its content to fill the space left by the window and
+splits dense content into tabs (`QTabWidget`) or a collapsible "Details" section. Scrolling exists only inside
+the elements that need it: tables (History), lists (recent analyses), side panels with long text
+(`ScrollPanel`) and long tab contents. Images and charts take the remaining space instead of a height derived
+from their width, keeping their aspect ratio when painted. A page-level scroll area remains only as a fallback
+for windows smaller than the page's minimum size (e.g. 1024 × 680 at 150 % scaling); the UI tests and the
+smoke run assert that it does not scroll at 1024 × 680, 1366 × 768 and 1920 × 1080.
+Alternatives rejected: fixed pixel heights (break when the window or DPI changes); smaller fonts to make
+content fit (hurts readability).

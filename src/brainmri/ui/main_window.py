@@ -18,6 +18,7 @@ from brainmri.ui.pages.history import HistoryPage
 from brainmri.ui.pages.metrics import MetricsPage
 from brainmri.ui.pages.new_analysis import NewAnalysisPage
 from brainmri.ui.pages.results import ResultsPage
+from brainmri.ui.pages.settings import SettingsPage
 from brainmri.ui.sidebar import Sidebar
 from brainmri.ui.theme import MIN_WINDOW
 from brainmri.ui.widgets.page import Page
@@ -32,11 +33,12 @@ NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("compare", "Model Comparison", "compare"),
     ("metrics", "Evaluation Metrics", "metrics"),
     ("history", "History", "history"),
+    ("settings", "Settings", "settings"),
     ("about", "About", "about"),
 )
 PAGE_CLASSES = {"dashboard": DashboardPage, "new": NewAnalysisPage, "results": ResultsPage,
                 "explain": ExplainabilityPage, "compare": ComparisonPage, "metrics": MetricsPage,
-                "history": HistoryPage, "about": AboutPage}
+                "history": HistoryPage, "settings": SettingsPage, "about": AboutPage}
 SHUTDOWN_TIMEOUT_MS = 15000
 
 

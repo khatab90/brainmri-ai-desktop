@@ -3,6 +3,39 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-10
+
+### Changed
+- Fixed application layout: the sidebar, each page's header bar (title and main actions) and the status bar stay
+  in place, and every page fits the window. Long content scrolls inside its own panel, table or tab instead of the
+  whole page; a page only scrolls as a whole if the window is smaller than its minimum size. Verified with no
+  page-level scrolling at 1024 × 680 (the minimum window), 1366 × 768 and 1920 × 1080.
+- Dashboard simplified to a summary: saved analyses, last analysis, models ready, primary test accuracy, recent
+  analyses with thumbnails and saved analyses by result. Checksums, load times and training details moved to
+  Evaluation and About.
+- New Analysis: two columns — a large preview and an "Image check" panel with file details, a step-by-step status
+  (image selected, file checked, models ready, analysis) and an always-visible **Analyze image** button.
+- Results: the image is shown large with an **MRI image / Grad-CAM** switch; the predicted class, confidence,
+  a not-a-diagnosis notice and the class probabilities come first; processing details are in a collapsible
+  "Analysis details" section. **Save to history** and **Export PDF** are in the page header.
+- Explainability: model, target class and opacity on one toolbar row; original and overlay side by side,
+  filling the available space with the aspect ratio kept; details and interpretation notes are collapsible.
+- Model comparison and Evaluation metrics organised in tabs (This image / Test set; Overview, Confusion matrix,
+  ROC curves, Training, Verification, Data & limits). The model selector of the Evaluation page is in its header.
+  The confusion-matrix colour bar stays next to the matrix. No metric values changed.
+- History: thumbnails from the stored model input, a result column, an **Original file** column that reports
+  originals that were moved or deleted as **Missing** (with an explanation; the analysis can still be opened),
+  and a details panel for the selected analysis. No data is changed or removed.
+- About split into **Overview** (name, version, developer, purpose, licensing, disclaimer) and **Research
+  information** (models, checksums, training summary, datasets).
+- Larger base font (14 px body text) and a consistent header, card, tab and button hierarchy.
+
+### Added
+- **Settings** page (inference device, log/data/settings file locations); `Ctrl+1` … `Ctrl+9` switch pages.
+- UI tests for the fixed layout at three window sizes (all pages and tabs), main buttons visible, history
+  thumbnails and missing originals; the packaged smoke run checks the same and screenshots every page and tab at
+  1920 × 1080, 1366 × 768 and the minimum size.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added

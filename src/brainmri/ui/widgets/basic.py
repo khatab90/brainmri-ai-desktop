@@ -1,4 +1,5 @@
-"""Small themed building blocks: labels, cards, pills, KPI tiles, banners, empty states, segmented control."""
+"""Small themed building blocks: labels, cards, pills, KPI tiles, banners, empty states, segmented control,
+internal scroll panels, collapsible sections and tabs."""
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -13,7 +14,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -61,6 +64,16 @@ def button(text: str, *, variant: str = "", icon_name: str | None = None, large:
     if tooltip:
         btn.setToolTip(tooltip)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    return btn
+
+
+def link_button(text: str, tooltip: str = "") -> QPushButton:
+    """A text-only button for secondary navigation ("Open Evaluation", "View all")."""
+    btn = QPushButton(text)
+    btn.setProperty("link", True)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    if tooltip:
+        btn.setToolTip(tooltip)
     return btn
 
 
@@ -310,3 +323,156 @@ class ElidedLabel(QLabel):
         elided = self.fontMetrics().elidedText(self._full, self._mode, rect.width())
         p.drawText(rect, int(self.alignment() | Qt.AlignmentFlag.AlignVCenter), elided)
         p.end()
+
+
+class ScrollPanel(QScrollArea):
+    """Vertical-only, frameless scroll area for long content inside a page that itself never scrolls.
+
+    Add widgets to ``body``; they stack from the top. The panel asks for little height (it scrolls instead),
+    but for the full minimum width of its content, so it never clips horizontally.
+    """
+
+    def __init__(self, *, spacing: int = Space.L, margins: tuple[int, int, int, int] = (0, 0, 0, 0),
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setProperty("scrollpanel", True)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        inner = QWidget()
+        inner.setObjectName("ScrollPanelBody")
+        outer = QVBoxLayout(inner)
+        outer.setContentsMargins(*margins)
+        outer.setSpacing(0)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(spacing)
+        outer.addLayout(self.body)
+        outer.addStretch(1)
+        self.setWidget(inner)
+        self.viewport().setAutoFillBackground(False)
+
+    def _scrollbar_width(self) -> int:
+        return self.verticalScrollBar().sizeHint().width()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self.widget().minimumSizeHint().width() + self._scrollbar_width(), 96)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self.widget().sizeHint().width() + self._scrollbar_width(), 160)
+
+    def scrolls(self) -> bool:
+        return self.verticalScrollBar().maximum() > 0
+
+
+class CollapsibleSection(QWidget):
+    """A titled section whose content is shown or hidden with a disclosure button (collapsed by default)."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, title: str, *, expanded: bool = False, spacing: int = Space.S,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(Space.XS)
+        self.toggle = QPushButton(title)
+        self.toggle.setProperty("disclosure", True)
+        self.toggle.setCheckable(True)
+        self.toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggle.setIconSize(QSize(16, 16))
+        self.toggle.toggled.connect(self.set_expanded)
+        lay.addWidget(self.toggle)
+        self.content = QWidget()
+        self.body = QVBoxLayout(self.content)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(spacing)
+        lay.addWidget(self.content)
+        self._expanded: bool | None = None
+        self.set_expanded(expanded)
+
+    def is_expanded(self) -> bool:
+        return bool(self._expanded)
+
+    def set_expanded(self, expanded: bool) -> None:
+        if expanded == self._expanded:
+            return
+        self._expanded = expanded
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(expanded)
+        self.toggle.blockSignals(False)
+        self.toggle.setIcon(icons.icon("chevron-down" if expanded else "chevron-right", Color.TEXT_SECONDARY))
+        self.toggle.setAccessibleDescription("expanded" if expanded else "collapsed")
+        self.content.setVisible(expanded)
+        self.toggled.emit(expanded)
+
+
+def tab_widget() -> QTabWidget:
+    """Themed tabs: the bar never elides tab titles; it shows scroll buttons when the window is too narrow."""
+    tabs = QTabWidget()
+    bar = tabs.tabBar()
+    bar.setExpanding(False)
+    bar.setUsesScrollButtons(True)
+    bar.setElideMode(Qt.TextElideMode.ElideNone)
+    bar.setDrawBase(False)
+    bar.setCursor(Qt.CursorShape.PointingHandCursor)
+    tabs.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+    return tabs
+
+
+def add_tab(tabs: QTabWidget, title: str, *, scroll: bool = True, spacing: int = Space.L) -> QVBoxLayout:
+    """Append a tab and return the layout to fill. ``scroll`` puts the content in a :class:`ScrollPanel`."""
+    if scroll:
+        panel = ScrollPanel(spacing=spacing, margins=(0, Space.L, 0, Space.S))
+        tabs.addTab(panel, title)
+        return panel.body
+    page = QWidget()
+    lay = QVBoxLayout(page)
+    lay.setContentsMargins(0, Space.L, 0, 0)
+    lay.setSpacing(spacing)
+    tabs.addTab(page, title)
+    return lay
+
+
+class StepList(QWidget):
+    """A short vertical list of process steps, each pending / active / done / failed, with an icon."""
+
+    _LOOK = {"pending": ("circle", Color.BORDER_STRONG, "muted"), "active": ("active", Color.PRIMARY, "body"),
+             "done": ("check", Color.SUCCESS, "body"), "failed": ("x", Color.DANGER, "body")}
+
+    def __init__(self, steps: Sequence[tuple[str, str]], parent: QWidget | None = None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(Space.S)
+        self._rows: dict[str, tuple[QLabel, QLabel]] = {}
+        self._state: dict[str, str] = {}
+        for key, text in steps:
+            row = QHBoxLayout()
+            row.setSpacing(Space.S)
+            ic = QLabel()
+            ic.setFixedSize(18, 18)
+            row.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
+            lbl = label(text, "muted")
+            row.addWidget(lbl, 1)
+            lay.addLayout(row)
+            self._rows[key] = (ic, lbl)
+            self.set_step(key, "pending")
+
+    def state(self, key: str) -> str:
+        return self._state[key]
+
+    def set_step(self, key: str, state: str, text: str | None = None) -> None:
+        ic, lbl = self._rows[key]
+        if text is not None:
+            lbl.setText(text)
+        if self._state.get(key) == state:
+            return
+        self._state[key] = state
+        name, color, role = self._LOOK[state]
+        dpr = max(self.devicePixelRatioF() or 1.0, 2.0)
+        ic.setPixmap(icons.pixmap(name, color, 18, dpr))
+        lbl.setProperty("role", role)
+        repolish(lbl)
+        lbl.setAccessibleDescription(state)

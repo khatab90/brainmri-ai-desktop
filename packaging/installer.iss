@@ -1,5 +1,5 @@
 ; Inno Setup 6 script for BrainMRI AI (per-user install, no administrator rights needed).
-;   ISCC.exe /DAppVersion=0.1.0 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
+;   ISCC.exe /DAppVersion=0.2.0 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
 #ifndef AppVersion
   #error AppVersion must be defined (/DAppVersion=x.y.z)
 #endif

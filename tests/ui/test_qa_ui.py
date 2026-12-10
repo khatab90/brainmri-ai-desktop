@@ -284,6 +284,71 @@ def test_dashboard_card_text_is_not_clipped_at_minimum_size(qa_window, qtbot):
     assert clipped == []
 
 
+@pytest.mark.parametrize("size", [(1024, 680), (1366, 768), (1920, 1080)])
+def test_pages_fit_the_window_without_page_scrolling(qa_window, qtbot, phantom_file, size):
+    """Fixed layout: at each size no page (or tab) needs its fallback scroll bar, nothing overflows sideways,
+    and the main buttons are inside the window."""
+    from PySide6.QtCore import QPoint, QRect
+
+    from brainmri.ui.main_window import NAV_ITEMS
+    w, c, _errors = qa_window
+    _analyse_and_save(qtbot, w, c, phantom_file)
+    w.resize(*size)
+    if size == (1024, 680):
+        assert (w.width(), w.height()) == size          # the minimum window size is reachable
+    key_buttons = {"dashboard": ["new_button"], "new": ["analyze_button"], "results": ["save_button", "pdf_button"],
+                   "history": ["open_button", "delete_all_button"], "settings": ["apply_button"]}
+    problems = []
+    for key, _text, _icon in NAV_ITEMS:
+        w.navigate(key)
+        qtbot.wait(200)
+        page = w.pages[key]
+        tabs = getattr(page, "tabs", None)
+        for t in range(tabs.count() if tabs is not None else 1):
+            if tabs is not None:
+                tabs.setCurrentIndex(t)
+                qtbot.wait(120)
+            where = f"{key}/{tabs.tabText(t)}" if tabs is not None else key
+            if page.page_scrolls():
+                sa = page.scroll_area
+                problems.append(f"{where}: page scrolls by {sa.verticalScrollBar().maximum()} px (viewport "
+                                f"{sa.viewport().height()} px, minimum {sa.widget().minimumSizeHint().height()} px)")
+            if page.content_overflows() or page.horizontalScrollBar().isVisible():
+                problems.append(f"{where}: horizontal overflow")
+        if tabs is not None:
+            tabs.setCurrentIndex(0)
+        for name in key_buttons.get(key, []):
+            b = getattr(page, name)
+            rect = QRect(b.mapTo(w, QPoint(0, 0)), b.size())
+            if not b.isVisible() or not w.rect().contains(rect):
+                problems.append(f"{key}: {name} not visible")
+    assert problems == []
+
+
+def test_history_thumbnails_and_missing_original_file(qa_window, qtbot, phantom_file):
+    """The table shows a thumbnail from the stored model input; a moved or deleted original is reported as
+    Missing with an explanation, and the analysis can still be opened."""
+    w, c, _errors = qa_window
+    rid = _analyse_and_save(qtbot, w, c, phantom_file)
+    page = w.pages["history"]
+    w.resize(1366, 768)
+    w.navigate("history")
+    qtbot.waitUntil(lambda: page.table.rowCount() == 1, timeout=10_000)
+    assert not page.table.item(0, 0).icon().isNull()
+    assert page.table.item(0, 4).text() == "Available"
+    phantom_file.unlink()                              # the user moved or deleted the original image
+    page.refresh()
+    assert page.table.item(0, 4).text() == "Missing"
+    assert not page.table.item(0, 0).icon().isNull()   # the stored input image still provides the thumbnail
+    assert page.select_record(rid)
+    assert page.details_card.isVisible() and page.details_stack.currentIndex() == 1
+    assert not page.missing.isHidden() and "no longer at its saved location" in page.missing.text.text()
+    assert page.preview.image() is not None
+    assert c.history.count() == 1                      # nothing was deleted or changed
+    page.open_selected()
+    qtbot.waitUntil(lambda: w.current_page() == "results" and c.result.record_id == rid, timeout=60_000)
+
+
 # -- Model comparison: agreement indicator and missing baseline (FR-7) -------------------------------
 def test_comparison_agreement_indicator_and_missing_baseline(qa_window, qtbot, phantom_file):
     from dataclasses import replace

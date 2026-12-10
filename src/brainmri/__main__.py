@@ -34,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--self-test", nargs="?", const="", metavar="OUT.json",
                    help="run the headless self-test, optionally writing the JSON report to OUT.json")
     p.add_argument("--smoke-ui", metavar="OUTDIR", help="run the automated UI smoke test and save evidence to OUTDIR")
-    p.add_argument("--smoke-sizes", default="1366x768,min", metavar="WxH,...",
+    p.add_argument("--smoke-sizes", default="1920x1080,1366x768,min", metavar="WxH,...",
                    help="window sizes for --smoke-ui screenshots ('min' = minimum size); default: %(default)s")
     return p
 

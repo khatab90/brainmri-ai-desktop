@@ -18,28 +18,38 @@ warnings.filterwarnings("ignore", message="constrained_layout not applied", cate
 
 
 class ChartCanvas(FigureCanvasQTAgg):
-    """A chart that resizes with its container; height follows width within [min_height, max_height]."""
+    """A chart that resizes with its container.
 
-    def __init__(self, *, aspect: float = 0.72, min_height: int = 260, max_height: int = 460,
+    By default its height follows its width within [min_height, max_height]; ``fill=True`` makes it take
+    whatever space its layout gives it, asking only for ``min_height``.
+    """
+
+    def __init__(self, *, aspect: float = 0.72, min_height: int = 260, max_height: int = 460, fill: bool = False,
                  parent: QWidget | None = None):
         super().__init__(Figure(dpi=CHART_DPI, layout="constrained", facecolor=Color.SURFACE))
         if parent is not None:
             self.setParent(parent)
         self._aspect, self._min_h, self._max_h = aspect, min_height, max_height
-        sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        sp.setHeightForWidth(True)
+        self._fill = fill
+        if fill:
+            sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        else:
+            sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            sp.setHeightForWidth(True)
         self.setSizePolicy(sp)
         self.setMinimumSize(200, min_height)
         self.figure.get_layout_engine().set(w_pad=0.06, h_pad=0.06)
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
-        return True
+        return not self._fill
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
+        if self._fill:
+            return -1
         return int(max(self._min_h, min(self._max_h, width * self._aspect)))
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(480, self.heightForWidth(480))
+        return QSize(480, self._min_h if self._fill else self.heightForWidth(480))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(200, self._min_h)
@@ -115,7 +125,9 @@ def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *
             dark = v > 0.55 * vmax
             ax.text(j, i, text, ha="center", va="center", fontsize=9,
                     color="white" if dark else Color.TEXT, fontweight="bold" if i == j else "normal")
-    cb = canvas.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+    # The colour bar is attached to the image itself (an inset axis), so the pair stays together and centred
+    # when the chart is wider than the square matrix.
+    cb = canvas.figure.colorbar(im, cax=ax.inset_axes([1.04, 0.0, 0.045, 1.0]))
     cb.outline.set_visible(False)
     cb.ax.tick_params(labelsize=8, length=0)
     if normalize:

@@ -4,18 +4,26 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import QComboBox, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
 
 from brainmri.core.labels import CLASSES, display_name
 from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
 from brainmri.ui import dialogs
 from brainmri.ui.controller import AppController, CamView, OriginalImage
 from brainmri.ui.theme import GRADCAM_COLORMAP, Space
-from brainmri.ui.widgets.basic import Banner, Card, EmptyState, SegmentedControl, button, label
+from brainmri.ui.widgets.basic import (
+    Banner,
+    Card,
+    CollapsibleSection,
+    EmptyState,
+    SegmentedControl,
+    button,
+    label,
+)
 from brainmri.ui.widgets.data import ColorLegend, InfoGrid
 from brainmri.ui.widgets.image_view import ImageView
-from brainmri.ui.widgets.layouts import FlowLayout, ResponsiveGridLayout
+from brainmri.ui.widgets.layouts import FlowLayout
 from brainmri.ui.widgets.page import Page
 
 CAPTION = ("Grad-CAM shows the image regions whose features most increased the selected class score at the "
@@ -39,8 +47,7 @@ class ExplainabilityPage(Page):
 
     def __init__(self, controller: AppController, parent: QWidget | None = None):
         super().__init__("Explainability (Grad-CAM)",
-                         "Which regions raised a class score? Choose a model, a target class and the overlay "
-                         "opacity.", parent)
+                         "Which image regions raised a class score, for either model.", parent)
         self.c = controller
         self._result = None
         self._original: OriginalImage | None = None
@@ -53,19 +60,30 @@ class ExplainabilityPage(Page):
         self._debounce.setInterval(200)
         self._debounce.timeout.connect(self.request)
 
+        self.save_button = button("Save visualization…", icon_name="download",
+                                  tooltip="Save the input and overlay side by side as a PNG image")
+        self.save_button.clicked.connect(self.save_visualization)
+        self.header_actions.addWidget(self.save_button, 0, Qt.AlignmentFlag.AlignVCenter)
+
         self.stack = QStackedWidget()
         self.empty = EmptyState("explain", "Nothing to explain yet",
                                 "Analyse an image first; its Grad-CAM maps will appear here.", "New analysis")
         self.empty.action.clicked.connect(lambda: self.navigate.emit("new"))
-        self.stack.addWidget(self.empty)
+        empty_page = QWidget()
+        empty_lay = QVBoxLayout(empty_page)
+        empty_lay.setContentsMargins(0, 0, 0, 0)
+        empty_lay.addWidget(self.empty)
+        empty_lay.addStretch(1)
+        self.stack.addWidget(empty_page)
         content = QWidget()
         lay = QVBoxLayout(content)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(Space.XL)
+        lay.setSpacing(Space.L)
         self.stack.addWidget(content)
-        self.body.addWidget(self.stack)
+        self.body.addWidget(self.stack, 1)
 
-        controls = Card("Settings", padding=Space.L)
+        # Toolbar: model, target class and opacity on one row (wraps on narrow windows), then the status.
+        controls = Card(padding=Space.L, spacing=Space.S)
         flow = FlowLayout(h_spacing=Space.XL, v_spacing=Space.M)
         self.model_select = SegmentedControl([(PRIMARY_KEY, MODEL_SPECS[PRIMARY_KEY].display_name),
                                               (BASELINE_KEY, MODEL_SPECS[BASELINE_KEY].display_name)])
@@ -84,41 +102,41 @@ class ExplainabilityPage(Page):
         self.opacity.setAccessibleName("Overlay opacity")
         self.opacity.valueChanged.connect(lambda _v: self._debounce.start())
         flow.addWidget(_field("Overlay opacity", self.opacity))
-        self.save_button = button("Save visualization…", icon_name="download")
-        self.save_button.clicked.connect(self.save_visualization)
-        flow.addWidget(_field(" ", self.save_button))
         controls.body.addLayout(flow)
         self.status = label("", "muted")
         controls.body.addWidget(self.status)
         lay.addWidget(controls)
 
-        views = ResponsiveGridLayout(min_column_width=300, max_columns=2)
-        self.orig_card = Card("Original image", "")
-        self.orig_view = ImageView("No image", max_height=620)
-        self.orig_card.body.addWidget(self.orig_view)
-        self.cam_card = Card("Grad-CAM overlay", "")
-        self.cam_view = ImageView("Computing Grad-CAM…", max_height=620)
-        self.cam_card.body.addWidget(self.cam_view)
-        views.addWidget(self.orig_card)
-        views.addWidget(self.cam_card)
-        lay.addLayout(views)
+        # Original and overlay side by side, as large as the window allows (aspect ratio kept).
+        views = QHBoxLayout()
+        views.setSpacing(Space.L)
+        self.orig_card = Card("Original image", "", padding=Space.L, spacing=Space.M)
+        self.orig_view = ImageView("No image", min_height=120, fill=True)
+        self.orig_card.body.addWidget(self.orig_view, 1)
+        self.cam_card = Card("Grad-CAM overlay", "", padding=Space.L, spacing=Space.M)
+        self.cam_view = ImageView("Computing Grad-CAM…", min_height=120, fill=True)
+        self.cam_card.body.addWidget(self.cam_view, 1)
+        views.addWidget(self.orig_card, 1)
+        views.addWidget(self.cam_card, 1)
+        lay.addLayout(views, 1)
 
-        details = ResponsiveGridLayout(min_column_width=320, max_columns=2)
-        legend = Card("Colour scale", "Normalised Grad-CAM relevance for the target class")
-        legend.body.addWidget(ColorLegend(GRADCAM_COLORMAP, "Low (0)", "High (1)"))
-        legend.body.addStretch(1)
-        info = Card("Details")
-        self.info = InfoGrid(key_width=110)
-        info.body.addWidget(self.info)
+        # Colour scale always visible; technical details on demand.
+        bottom = Card(padding=Space.L, spacing=Space.S)
+        scale = QHBoxLayout()
+        scale.setSpacing(Space.L)
+        scale.addWidget(label("Colour scale", "card-title", wrap=False))
+        scale.addWidget(ColorLegend(GRADCAM_COLORMAP, "Low relevance (0)", "High relevance (1)"), 1)
+        bottom.body.addLayout(scale)
         self.uniform = Banner("The map is uniform: no positive evidence for this class was found at the target "
                               "layer, so the overlay carries no spatial information.", "warning")
         self.uniform.hide()
-        info.body.addWidget(self.uniform)
-        details.addWidget(legend)
-        details.addWidget(info)
-        lay.addLayout(details)
-        lay.addWidget(Banner(CAPTION, "info"))
-        self.finish()
+        bottom.body.addWidget(self.uniform)
+        self.details = CollapsibleSection("Details and how to read the map")
+        self.info = InfoGrid(key_width=110)
+        self.details.body.addWidget(self.info)
+        self.details.body.addWidget(label(CAPTION, "muted"))
+        bottom.body.addWidget(self.details)
+        lay.addWidget(bottom)
 
         controller.resultChanged.connect(self._result_changed)
         controller.modelsChanged.connect(self._models_changed)
@@ -134,6 +152,7 @@ class ExplainabilityPage(Page):
             return
         self._result, self._original, self.view = r, None, None
         if r is None:
+            self._update_enabled()
             return
         self.model_select.set_current(PRIMARY_KEY, emit=False)
         self._fill_targets(r.primary.predicted_index)
@@ -167,6 +186,7 @@ class ExplainabilityPage(Page):
 
     def _update_enabled(self, *_args) -> None:
         self.save_button.setEnabled(self.view is not None and not self.c.busy)
+        self.save_button.setVisible(self._result is not None)
 
     # -- rendering --------------------------------------------------------------------------------
     def set_target(self, index: int) -> None:

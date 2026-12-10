@@ -14,10 +14,18 @@ from brainmri.ui import icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.format import grouped_hash, num
 from brainmri.ui.theme import CLASS_COLORS, MODEL_COLORS, Color, Space
-from brainmri.ui.widgets.basic import Banner, Card, KpiTile, SegmentedControl, clear_layout, label
+from brainmri.ui.widgets.basic import (
+    Banner,
+    Card,
+    KpiTile,
+    SegmentedControl,
+    add_tab,
+    clear_layout,
+    label,
+    tab_widget,
+)
 from brainmri.ui.widgets.charts import ChartCanvas, draw_confusion, draw_curves, draw_roc
 from brainmri.ui.widgets.data import DataTable, InfoGrid
-from brainmri.ui.widgets.layouts import ResponsiveGridLayout
 from brainmri.ui.widgets.page import Page
 
 CHECK_LABELS = {
@@ -71,73 +79,83 @@ class MetricsPage(Page):
         self.model_select = SegmentedControl([(PRIMARY_KEY, MODEL_SPECS[PRIMARY_KEY].display_name),
                                               (BASELINE_KEY, MODEL_SPECS[BASELINE_KEY].display_name)])
         self.model_select.changed.connect(lambda _k: self.refresh())
-        self.body.addWidget(self.model_select)
-        self.banner = Banner("Loading the saved evaluation…", "info")
-        self.body.addWidget(self.banner)
+        self.model_select.setAccessibleName("Model")
+        self.header_actions.addWidget(self.model_select, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.tabs = tab_widget()
+        self.body.addWidget(self.tabs, 1)
 
-        kpis = ResponsiveGridLayout(min_column_width=180, max_columns=4, spacing=Space.L)
+        # Overview: headline scores and the per-class table.
+        overview = add_tab(self.tabs, "Overview")
+        self.banner = Banner("Loading the saved evaluation…", "info")
+        overview.addWidget(self.banner)
+        kpis = QHBoxLayout()
+        kpis.setSpacing(Space.L)
         self.kpi = {"accuracy": KpiTile("Accuracy"), "macro_f1": KpiTile("Macro F1"),
                     "roc_auc_ovr_macro": KpiTile("ROC-AUC (OvR macro)"), "n": KpiTile("Test images")}
         for t in self.kpi.values():
-            kpis.addWidget(t)
-        self.body.addLayout(kpis)
-
-        charts = ResponsiveGridLayout(min_column_width=380, max_columns=2)
-        cm_card = Card("Confusion matrix", "Rows: true class · columns: predicted class")
-        self.cm_mode = SegmentedControl([("counts", "Counts"), ("recall", "Row-normalised (recall)")])
-        self.cm_mode.changed.connect(lambda _k: self._draw_confusion())
-        cm_card.body.addWidget(self.cm_mode)
-        self.cm_chart = ChartCanvas(aspect=0.82, max_height=520)
-        cm_card.body.addWidget(self.cm_chart)
-        roc_card = Card("ROC curves", "One-vs-rest, per class")
-        self.roc_chart = ChartCanvas(aspect=0.82, max_height=520)
-        roc_card.body.addWidget(self.roc_chart)
-        charts.addWidget(cm_card)
-        charts.addWidget(roc_card)
-        self.body.addLayout(charts)
-
-        table_card = Card("Per-class metrics")
+            kpis.addWidget(t, 1)
+        overview.addLayout(kpis)
+        table_card = Card("Per-class metrics", "Held-out test set")
         self.class_table = DataTable(["Class", "Precision", "Recall", "F1", "Support", "AUC"],
                                      stretch=[3, 2, 2, 2, 2, 2])
         table_card.body.addWidget(self.class_table)
         self.undefined = label("", "muted")
         table_card.body.addWidget(self.undefined)
-        self.body.addWidget(table_card)
+        overview.addWidget(table_card)
 
-        curves = ResponsiveGridLayout(min_column_width=380, max_columns=2)
-        loss_card = Card("Training curves — loss", "Per epoch, from the saved training history")
-        self.loss_chart = ChartCanvas(aspect=0.6, min_height=240, max_height=380)
-        loss_card.body.addWidget(self.loss_chart)
-        f1_card = Card("Training curves — validation", "Validation macro F1 and accuracy per epoch")
-        self.f1_chart = ChartCanvas(aspect=0.6, min_height=240, max_height=380)
-        f1_card.body.addWidget(self.f1_chart)
-        curves.addWidget(loss_card)
-        curves.addWidget(f1_card)
-        self.body.addLayout(curves)
+        # One chart per tab, filling the available space.
+        cm_tab = add_tab(self.tabs, "Confusion matrix", scroll=False)
+        cm_card = Card("Confusion matrix", "Rows: true class · columns: predicted class", padding=Space.L,
+                       spacing=Space.S)
+        self.cm_mode = SegmentedControl([("counts", "Counts"), ("recall", "Row-normalised (recall)")])
+        self.cm_mode.changed.connect(lambda _k: self._draw_confusion())
+        cm_card.add_header_widget(self.cm_mode)
+        self.cm_chart = ChartCanvas(min_height=240, fill=True)
+        cm_card.body.addWidget(self.cm_chart, 1)
+        cm_tab.addWidget(cm_card, 1)
 
-        info = ResponsiveGridLayout(min_column_width=380, max_columns=2)
+        roc_tab = add_tab(self.tabs, "ROC curves", scroll=False)
+        roc_card = Card("ROC curves", "One-vs-rest, per class", padding=Space.L, spacing=Space.S)
+        self.roc_chart = ChartCanvas(min_height=240, fill=True)
+        roc_card.body.addWidget(self.roc_chart, 1)
+        roc_tab.addWidget(roc_card, 1)
+
+        curves_tab = add_tab(self.tabs, "Training", scroll=False)
+        curves = QHBoxLayout()
+        curves.setSpacing(Space.L)
+        loss_card = Card("Loss", "Per epoch, from the saved training history", padding=Space.L, spacing=Space.S)
+        self.loss_chart = ChartCanvas(min_height=220, fill=True)
+        loss_card.body.addWidget(self.loss_chart, 1)
+        f1_card = Card("Validation scores", "Validation macro F1 and accuracy per epoch", padding=Space.L,
+                       spacing=Space.S)
+        self.f1_chart = ChartCanvas(min_height=220, fill=True)
+        f1_card.body.addWidget(self.f1_chart, 1)
+        curves.addWidget(loss_card, 1)
+        curves.addWidget(f1_card, 1)
+        curves_tab.addLayout(curves, 1)
+
+        # Verification and methodology, then data provenance and limitations.
+        verify_tab = add_tab(self.tabs, "Verification")
         verify = Card("Verification", "Recomputed values compared with the saved evaluation files")
         self.checks = QVBoxLayout()
         self.checks.setSpacing(Space.S)
         verify.body.addLayout(self.checks)
-        verify.body.addStretch(1)
+        verify_tab.addWidget(verify)
         method = Card("How the metrics are calculated")
         method.body.addWidget(label(METHOD_TEXT, "body", rich=True))
-        info.addWidget(verify)
-        info.addWidget(method)
-        self.body.addLayout(info)
+        verify_tab.addWidget(method)
 
+        data_tab = add_tab(self.tabs, "Data && limits")
         data_card = Card("Evaluation data and split")
         self.data_info = InfoGrid(key_width=130)
         data_card.body.addWidget(self.data_info)
         self.split_table = DataTable(["Split"] + display_names() + ["Total"], stretch=[2, 2, 2, 2, 2, 2])
         data_card.body.addWidget(self.split_table)
-        self.body.addWidget(data_card)
+        data_tab.addWidget(data_card)
         lim_card = Card("Limitations", "Stated by the original project")
         self.limitations = label("", "body", rich=True)
         lim_card.body.addWidget(self.limitations)
-        self.body.addWidget(lim_card)
-        self.finish()
+        data_tab.addWidget(lim_card)
 
         controller.evaluationChanged.connect(self.refresh)
         self.refresh()
@@ -152,6 +170,8 @@ class MetricsPage(Page):
             if self.c.evaluation_error:
                 error = escape(self.c.evaluation_error)
                 self.banner.set_message(f"The saved evaluation could not be loaded: {error}", "danger")
+                for chart in (self.cm_chart, self.roc_chart, self.loss_chart, self.f1_chart):
+                    chart.show_message("Evaluation unavailable")
             return
         b, ev = cur
         m = ev.metrics

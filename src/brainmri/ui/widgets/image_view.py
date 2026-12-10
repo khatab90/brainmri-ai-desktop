@@ -20,17 +20,25 @@ def to_qimage(arr: np.ndarray) -> QImage:
 
 
 class ImageView(QWidget):
-    """Draws an image centred on a dark canvas, scaled with ``KeepAspectRatio`` to the widget size."""
+    """Draws an image centred on a dark canvas, scaled with ``KeepAspectRatio`` to the widget size.
+
+    ``fill=True`` makes the view take whatever space its layout gives it (both directions), asking only for
+    ``min_height``; otherwise its height follows its width within [min_height, max_height].
+    """
 
     def __init__(self, placeholder: str = "No image", *, min_height: int = 200, max_height: int = 640,
-                 parent: QWidget | None = None):
+                 fill: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
         self._image: QImage | None = None
         self._cache: QPixmap | None = None
         self._placeholder = placeholder
         self._min_h, self._max_h = min_height, max_height
-        sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        sp.setHeightForWidth(True)
+        self._fill = fill
+        if fill:
+            sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        else:
+            sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            sp.setHeightForWidth(True)
         self.setSizePolicy(sp)
         self.setMinimumWidth(160)
 
@@ -55,13 +63,15 @@ class ImageView(QWidget):
         return self._image.height() / self._image.width()
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
-        return True
+        return not self._fill
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
+        if self._fill:
+            return -1
         return int(max(self._min_h, min(self._max_h, width * self._aspect())))
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(360, self.heightForWidth(360))
+        return QSize(360, self._min_h if self._fill else self.heightForWidth(360))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(160, self._min_h)

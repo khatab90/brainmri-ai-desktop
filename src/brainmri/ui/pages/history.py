@@ -1,8 +1,10 @@
 """History: searchable list of saved analyses with open, export, delete and data-folder actions."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from html import escape
+
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -13,21 +15,35 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QVBoxLayout,
     QWidget,
 )
 
 from brainmri.core.labels import CLASSES, display_name
+from brainmri.core.model_specs import MODEL_SPECS
+from brainmri.storage.history import HistoryRecord
 from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.format import human_bytes, local_time, pct
 from brainmri.ui.pages.results import report_file_name
 from brainmri.ui.theme import Color, Space
-from brainmri.ui.widgets.basic import Card, ElidedLabel, EmptyState, button, label, plain_tooltip
+from brainmri.ui.thumbnails import original_available, record_thumbnail, stored_input
+from brainmri.ui.widgets.basic import Banner, Card, EmptyState, ScrollPanel, button, label, plain_tooltip
+from brainmri.ui.widgets.data import InfoGrid
+from brainmri.ui.widgets.image_view import ImageView
 from brainmri.ui.widgets.layouts import FlowLayout
 from brainmri.ui.widgets.page import Page
 
-COLUMNS = ("Date", "File name", "Predicted class", "Confidence", "Device", "Inference (ms)")
+
+def _missing_text(rec: HistoryRecord) -> str:
+    where = f" ({rec.image_path})" if rec.image_path else ""
+    return (f"The original image is no longer at its saved location{where}. The saved result and its stored "
+            "256 × 256 model input are still available, so the analysis can be opened, explained and exported.")
+
+COLUMNS = ("Image", "Date", "File name", "Result", "Original file")
 _ID_ROLE = Qt.ItemDataRole.UserRole
+THUMB = 40
+DETAILS_MIN_PAGE_WIDTH = 1000   # narrower pages hide the details panel so the table keeps readable columns
 
 
 class HistoryPage(Page):
@@ -41,50 +57,58 @@ class HistoryPage(Page):
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(200)
         self._debounce.timeout.connect(self.refresh)
+        self._records: dict[int, HistoryRecord] = {}
 
-        tools = Card(padding=Space.L)
-        filters = QHBoxLayout()
-        filters.setSpacing(Space.M)
+        self.folder_button = button("Open data folder", icon_name="folder",
+                                    tooltip="Show the folder that holds the history database")
+        self.folder_button.clicked.connect(self.open_folder)
+        self.delete_all_button = button("Delete all…", variant="danger", icon_name="trash")
+        self.delete_all_button.clicked.connect(self.delete_all)
+        for b in (self.folder_button, self.delete_all_button):
+            self.header_actions.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        # Toolbar: search and filter, actions on the selection, and a one-line summary.
+        tools = Card(padding=Space.L, spacing=Space.S)
+        flow = FlowLayout(h_spacing=Space.S, v_spacing=Space.S)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search by file name")
         self.search.setClearButtonEnabled(True)
+        self.search.setMinimumWidth(180)
         self.search.addAction(icons.icon("search", Color.TEXT_MUTED), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setAccessibleName("Search by file name")
         self.search.textChanged.connect(lambda _t: self._debounce.start())
-        filters.addWidget(self.search, 2)
+        flow.addWidget(self.search)
         self.class_filter = QComboBox()
         self.class_filter.setAccessibleName("Filter by predicted class")
         self.class_filter.addItem("All classes", None)
         for c in CLASSES:
             self.class_filter.addItem(display_name(c), c)
         self.class_filter.currentIndexChanged.connect(lambda _i: self.refresh())
-        filters.addWidget(self.class_filter, 1)
-        tools.body.addLayout(filters)
-        flow = FlowLayout(h_spacing=Space.S, v_spacing=Space.S)
-        self.open_button = button("Open", variant="primary", icon_name="external")
+        flow.addWidget(self.class_filter)
+        self.open_button = button("Open", variant="primary", icon_name="external",
+                                  tooltip="Open the selected analysis in Results (double-click a row)")
         self.open_button.clicked.connect(self.open_selected)
         self.pdf_button = button("Export PDF…", icon_name="download")
         self.pdf_button.clicked.connect(self.export_selected)
         self.delete_button = button("Delete", variant="danger", icon_name="trash")
         self.delete_button.clicked.connect(self.delete_selected)
-        self.delete_all_button = button("Delete all…", variant="danger", icon_name="trash")
-        self.delete_all_button.clicked.connect(self.delete_all)
-        self.folder_button = button("Open data folder", icon_name="folder")
-        self.folder_button.clicked.connect(self.open_folder)
-        for b in (self.open_button, self.pdf_button, self.delete_button, self.delete_all_button, self.folder_button):
+        for b in (self.open_button, self.pdf_button, self.delete_button):
             flow.addWidget(b)
         tools.body.addLayout(flow)
         self.summary = label("", "muted")
         tools.body.addWidget(self.summary)
-        self.folder_label = ElidedLabel("", "muted", Qt.TextElideMode.ElideMiddle)
-        tools.body.addWidget(self.folder_label)
         self.body.addWidget(tools)
 
+        # Table (scrolls internally) and a details panel for the selected analysis.
         self.stack = QStackedWidget()
         self.stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        list_page = QWidget()
+        row = QHBoxLayout(list_page)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(Space.L)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.setMinimumHeight(260)
+        self.table.setMinimumHeight(180)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -93,21 +117,55 @@ class HistoryPage(Page):
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.table.setWordWrap(False)
         self.table.setShowGrid(False)
+        self.table.setIconSize(QSize(THUMB, THUMB))
         self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(THUMB + 10)
         header = self.table.horizontalHeader()
-        header.setMinimumSectionSize(60)
-        modes = [QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.Stretch,
-                 QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
-                 QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents]
+        header.setMinimumSectionSize(48)
+        modes = [QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
+                 QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents,
+                 QHeaderView.ResizeMode.ResizeToContents]
         for i, mode in enumerate(modes):
             header.setSectionResizeMode(i, mode)
-        self.table.itemSelectionChanged.connect(self._update_buttons)
+        self.table.itemSelectionChanged.connect(self._selection_changed)
         self.table.doubleClicked.connect(lambda _idx: self.open_selected())
-        self.stack.addWidget(self.table)
+        row.addWidget(self.table, 3)
+
+        self.details_card = Card("Selected analysis", "", padding=Space.L, spacing=Space.M)
+        self.details_card.setMinimumWidth(300)
+        self.details_stack = QStackedWidget()
+        self.details_hint = label("Select an analysis to see its stored image and details.", "secondary")
+        self.details_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.details_stack.addWidget(self.details_hint)
+        detail = QWidget()
+        dl = QVBoxLayout(detail)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setSpacing(Space.M)
+        self.preview = ImageView("Stored image missing", min_height=140, fill=True)
+        dl.addWidget(self.preview, 1)
+        self.detail_result = label("", "card-title")
+        dl.addWidget(self.detail_result)
+        info_panel = ScrollPanel(spacing=Space.M)
+        self.missing = Banner("", "warning")
+        self.missing.hide()
+        info_panel.body.addWidget(self.missing)
+        self.detail_info = InfoGrid(key_width=96)
+        info_panel.body.addWidget(self.detail_info)
+        dl.addWidget(info_panel, 1)
+        self.details_stack.addWidget(detail)
+        self.details_card.body.addWidget(self.details_stack, 1)
+        row.addWidget(self.details_card, 2)
+        self.stack.addWidget(list_page)
+
         self.empty = EmptyState("history", "No saved analyses",
                                 "Results you save with “Save to history” appear here.", "New analysis")
         self.empty.action.clicked.connect(lambda: self.navigate.emit("new"))
-        self.stack.addWidget(self.empty)
+        empty_page = QWidget()
+        empty_lay = QVBoxLayout(empty_page)
+        empty_lay.setContentsMargins(0, 0, 0, 0)
+        empty_lay.addWidget(self.empty)
+        empty_lay.addStretch(1)
+        self.stack.addWidget(empty_page)
         self.body.addWidget(self.stack, 1)
 
         controller.historyChanged.connect(self.refresh)
@@ -118,31 +176,78 @@ class HistoryPage(Page):
     def on_shown(self) -> None:
         self.refresh()
 
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.details_card.setVisible(self.width() >= DETAILS_MIN_PAGE_WIDTH)
+
     def refresh(self) -> None:
-        records = self.c.history.list(search=self.search.text().strip(),
-                                      predicted_class=self.class_filter.currentData())
+        h = self.c.history
+        records = h.list(search=self.search.text().strip(), predicted_class=self.class_filter.currentData())
+        self._records = {rec.id: rec for rec in records}
         selected = set(self.selected_ids())
+        dpr = self.devicePixelRatioF() or 1.0
+        self.table.blockSignals(True)
+        self.table.clearSelection()
         self.table.setRowCount(len(records))
         for r, rec in enumerate(records):
-            cells = [local_time(rec.created_at), rec.image_name, display_name(rec.predicted_class),
-                     pct(rec.confidence), rec.device, f"{rec.inference_ms:.0f}"]
+            available = original_available(rec)
+            result = f"{display_name(rec.predicted_class)} · {pct(rec.confidence)}"
+            cells = ["", local_time(rec.created_at), rec.image_name, result, "Available" if available else "Missing"]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setData(_ID_ROLE, rec.id)
-                item.setToolTip(plain_tooltip(f"#{rec.id} · {rec.image_name}" if c == 1 else text))
-                if c in (3, 5):
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                if c == 0:
+                    thumb = record_thumbnail(h, rec, THUMB, dpr)
+                    if thumb is not None:
+                        item.setIcon(QIcon(thumb))
+                        item.setToolTip(f"Analysis #{rec.id}")
+                    else:
+                        item.setText("—")
+                        item.setToolTip("The stored image of this analysis is missing")
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                elif c == 2:
+                    item.setToolTip(plain_tooltip(f"#{rec.id} · {rec.image_name}"))
+                elif c == 4:
+                    item.setForeground(QColor(Color.SUCCESS if available else Color.WARNING))
+                    item.setToolTip(plain_tooltip(
+                        f"Found at {rec.image_path}" if available else _missing_text(rec)))
+                else:
+                    item.setToolTip(plain_tooltip(text))
                 self.table.setItem(r, c, item)
             if rec.id in selected:
                 self.table.selectRow(r)
-        total = self.c.history.count()
+        self.table.blockSignals(False)
+        total = h.count()
         filtered = len(records) != total
         self.stack.setCurrentIndex(1 if total == 0 else 0)
         self.summary.setText(f"{total} saved analys{'is' if total == 1 else 'es'}"
                              f"{f' · {len(records)} shown' if filtered else ''} · storage used "
-                             f"{human_bytes(self.c.history.storage_bytes())}")
-        self.folder_label.setText(f"Data folder: {self.c.data_dir}")
+                             f"{human_bytes(h.storage_bytes())}")
+        self._selection_changed()
+
+    def _selection_changed(self) -> None:
+        ids = self.selected_ids()
         self._update_buttons()
+        if len(ids) != 1 or ids[0] not in self._records:
+            self.details_card.set_subtitle(f"{len(ids)} analyses selected" if len(ids) > 1 else "")
+            self.details_stack.setCurrentIndex(0)
+            return
+        rec = self._records[ids[0]]
+        self.details_card.set_subtitle(f"Analysis #{rec.id}")
+        self.details_stack.setCurrentIndex(1)
+        self.preview.set_image(stored_input(self.c.history, rec), "The stored image of this analysis is missing")
+        self.detail_result.setText(f"{display_name(rec.predicted_class)} · {pct(rec.confidence)}")
+        available = original_available(rec)
+        self.missing.setVisible(not available)
+        if not available:
+            self.missing.set_message(escape(_missing_text(rec)), "warning")
+        self.detail_info.set_rows([
+            ("Date", local_time(rec.created_at, seconds=True)), ("File name", rec.image_name),
+            ("Original file", rec.image_path or "Not recorded"), ("Dimensions", f"{rec.image_width} × "
+                                                                               f"{rec.image_height} px"),
+            ("Model", MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS
+             else rec.primary_model),
+            ("Device", rec.device), ("Inference", f"{rec.inference_ms:.0f} ms")])
 
     def selected_ids(self) -> list[int]:
         rows = sorted({i.row() for i in self.table.selectedIndexes()})

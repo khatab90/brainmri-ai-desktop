@@ -193,6 +193,18 @@ class HistoryStore:
         with self._connect() as c:
             return int(c.execute("SELECT COUNT(*) AS n FROM analyses").fetchone()["n"])
 
+    def class_counts(self) -> dict[str, int]:
+        """Number of saved analyses per predicted class (classes without analyses are absent)."""
+        with self._connect() as c:
+            rows = c.execute("SELECT predicted_class, COUNT(*) AS n FROM analyses GROUP BY predicted_class")
+            return {r["predicted_class"]: int(r["n"]) for r in rows.fetchall()}
+
+    def input_image_path(self, record: HistoryRecord) -> Path | None:
+        """Path of the stored 256x256 model-input PNG, or None if the stored name is not a plain file name."""
+        if not record.input_file or Path(record.input_file).name != record.input_file:
+            return None
+        return self.folder(record.id) / record.input_file
+
     def delete(self, record_id: int) -> bool:
         try:
             with self._lock, self._connect() as c:

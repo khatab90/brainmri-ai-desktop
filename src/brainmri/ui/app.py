@@ -120,7 +120,7 @@ def run_gui(argv: list[str], smoke_dir: Path | None = None, smoke_sizes: list[st
         from PySide6.QtCore import QTimer
 
         from brainmri.ui.smoke import SmokeDriver
-        driver = SmokeDriver(window, controller, smoke_dir, smoke_sizes or ["1366x768", "min"])
+        driver = SmokeDriver(window, controller, smoke_dir, smoke_sizes or ["1920x1080", "1366x768", "min"])
         QTimer.singleShot(0, driver.run)
     code = app.exec()
     log.info("Exiting with code %d", code)

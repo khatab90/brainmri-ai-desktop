@@ -140,6 +140,50 @@ def test_cpu_device_label_grammar():
     assert cpu_label(1) == "CPU (1 thread)" and cpu_label(4) == "CPU (4 threads)"
 
 
+def test_collapsible_section_starts_collapsed_and_toggles(app, qtbot):
+    from brainmri.ui.widgets.basic import CollapsibleSection, label
+    section = CollapsibleSection("Analysis details")
+    section.body.addWidget(label("inference 80 ms"))
+    qtbot.addWidget(section)
+    seen = []
+    section.toggled.connect(seen.append)
+    assert not section.is_expanded() and section.content.isHidden()
+    section.toggle.click()
+    assert section.is_expanded() and not section.content.isHidden() and seen == [True]
+    section.set_expanded(False)
+    assert section.content.isHidden() and not section.toggle.isChecked() and seen == [True, False]
+
+
+def test_page_body_fits_the_window_and_long_content_scrolls_inside_its_panel(app, qtbot):
+    """The fixed-layout contract: tall content scrolls inside a ScrollPanel, never the whole page, and a
+    panel never asks for less width than its content (so nothing is clipped sideways)."""
+    from brainmri.ui.widgets.basic import ScrollPanel, label
+    from brainmri.ui.widgets.image_view import ImageView
+    from brainmri.ui.widgets.page import Page
+    page = Page("Title", "Subtitle " * 20)
+    view = ImageView("x", min_height=120, fill=True)
+    page.body.addWidget(view, 1)
+    panel = ScrollPanel()
+    for i in range(60):
+        panel.body.addWidget(label(f"Line {i} " + "long wrapping text " * 8))
+    page.body.addWidget(panel, 1)
+    qtbot.addWidget(page)
+    page.resize(900, 600)
+    page.show()
+    qtbot.waitUntil(lambda: panel.verticalScrollBar().maximum() > 0, timeout=5_000)
+    assert not page.page_scrolls() and panel.scrolls()
+    assert not page.content_overflows() and not page.horizontalScrollBar().isVisible()
+    assert view.height() > 120                       # the image takes the remaining space
+    assert panel.minimumSizeHint().width() >= panel.widget().minimumSizeHint().width()
+    page.resize(900, 260)                            # smaller than the page minimum: the fallback scroll appears
+    qtbot.waitUntil(page.page_scrolls, timeout=5_000)
+
+
+def test_about_developer_is_the_licence_copyright_holder():
+    from brainmri import DEVELOPER
+    assert f"Copyright (c) 2026 {DEVELOPER}" in (ROOT / "LICENSE").read_text(encoding="utf-8")
+
+
 def test_charts_ignore_a_user_matplotlib_dpi(app, qtbot, monkeypatch):
     """Regression: a matplotlibrc with figure.dpi=200 made every chart's text twice as large."""
     from brainmri.ui.theme import CHART_DPI
@@ -214,7 +258,7 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
     w.navigate("history")
     qtbot.waitUntil(lambda: w.pages["history"].table.rowCount() == 1, timeout=10_000)
 
-    # Every page lays out at the minimum window size without horizontal clipping.
+    # Every page lays out at the minimum window size without horizontal clipping or a page-level scroll bar.
     w.resize(w.minimumSize())
     for key, _text, _icon in NAV_ITEMS:
         w.navigate(key)
@@ -222,6 +266,7 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
         page = w.pages[key]
         assert not page.content_overflows(), key
         assert not page.horizontalScrollBar().isVisible(), key
+        assert not page.page_scrolls(), key
 
     from brainmri.ui.app import UNHANDLED_ERRORS
     assert not UNHANDLED_ERRORS

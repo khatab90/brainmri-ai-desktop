@@ -2,7 +2,8 @@
 
 Waits for the models, analyses a synthetic phantom through the New Analysis page, saves it, computes
 Grad-CAM for two targets, exports a PDF report and a Grad-CAM PNG, visits every page at each requested
-window size and saves a screenshot per page, then writes ``smoke.json`` and exits 0 (all checks passed)
+window size (checking that no page needs its fallback scroll bar and that the main buttons are visible) and
+saves a screenshot per page and tab, then writes ``smoke.json`` and exits 0 (all checks passed)
 or 1. The phantom is a deterministic synthetic test pattern, not an MRI.
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QEventLoop, QSize, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QRect, QSize, QTimer
 from PySide6.QtWidgets import QApplication
 
 from brainmri import __version__
@@ -134,6 +135,21 @@ class SmokeDriver:
         for size in self.sizes:
             self._screens(size)
 
+    # Buttons that must stay visible (inside the window, not scrolled away) on each page.
+    KEY_BUTTONS = {"dashboard": ("new_button",), "new": ("analyze_button",), "results": ("save_button", "pdf_button"),
+                   "history": ("open_button", "delete_all_button"), "settings": ("apply_button",)}
+
+    def _inside_window(self, widget) -> bool:
+        if not widget.isVisible():
+            return False
+        top_left = widget.mapTo(self.w, QPoint(0, 0))
+        return self.w.rect().contains(QRect(top_left, widget.size()))
+
+    def _shot(self, folder: Path, name: str) -> None:
+        path = folder / f"{name}.png"
+        self.w.grab().save(str(path))
+        self.screenshots.append(str(path))
+
     def _screens(self, size: str) -> None:
         w = self.w
         if size == "min":
@@ -146,17 +162,36 @@ class SmokeDriver:
         tag = f"{w.width()}x{w.height()}"
         folder = self.out / tag
         folder.mkdir(parents=True, exist_ok=True)
-        overflow = {}
+        overflow, scrolls, hidden = {}, {}, {}
+        history = w.pages["history"]
+        if self.c.result is not None and self.c.result.record_id is not None:
+            history.refresh()
+            history.select_record(self.c.result.record_id)
         for i, (key, _text, _icon) in enumerate(NAV_ITEMS, start=1):
             w.navigate(key)
             self._pump(350)
             page = w.pages[key]
             overflow[key] = page.content_overflows() or page.horizontalScrollBar().isVisible()
-            path = folder / f"{i:02d}_{key}.png"
-            w.grab().save(str(path))
-            self.screenshots.append(str(path))
-            full = folder / f"{i:02d}_{key}_full.png"
-            page.widget().grab().save(str(full))
-            self.screenshots.append(str(full))
+            scrolls[key] = page.page_scrolls()
+            missing = [name for name in self.KEY_BUTTONS.get(key, ()) if not self._inside_window(getattr(page, name))]
+            if missing:
+                hidden[key] = missing
+            self._shot(folder, f"{i:02d}_{key}")
+            tabs = getattr(page, "tabs", None)
+            if tabs is not None:
+                for t in range(1, tabs.count()):
+                    tabs.setCurrentIndex(t)
+                    self._pump(250)
+                    scrolls[f"{key}/{tabs.tabText(t)}"] = page.page_scrolls()
+                    self._shot(folder, f"{i:02d}_{key}_tab{t + 1}")
+                tabs.setCurrentIndex(0)
+            if key == "results":
+                page.image_mode.set_current("cam")
+                self._pump(250)
+                self._shot(folder, f"{i:02d}_{key}_gradcam")
+                page.image_mode.set_current("input")
         self._check(f"no_horizontal_overflow_{tag}", not any(overflow.values()),
                     pages={k: v for k, v in overflow.items() if v}, requested=size)
+        self._check(f"no_page_scroll_{tag}", not any(scrolls.values()),
+                    pages=[k for k, v in scrolls.items() if v], requested=size)
+        self._check(f"key_buttons_visible_{tag}", not hidden, hidden=hidden, requested=size)
