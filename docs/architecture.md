@@ -241,4 +241,7 @@ its disclaimer (it leaves the application) and New Analysis keeps a one-line not
 the application but still ship in the `licenses` folder of every build and in the repository, because the
 third-party licences (for example Qt's LGPL) and the CC BY-NC 4.0 attribution of the model files require them to
 accompany the software. Status chips had lost their background to the more specific `QFrame[card] QLabel` rule;
-their selectors are now as specific and come later. The confusion-matrix colours follow the palette.
+their selectors are now as specific and come later. The confusion-matrix colours follow the palette. Model Performance replaces the comparison's test table: a
+header switch shows either model's figures (starting on, and following, the main model), and the notes on what the
+figures mean are a collapsed section without warning icons. The developer named in About, `LICENSE` and the
+installer is Khatab Ahmed.

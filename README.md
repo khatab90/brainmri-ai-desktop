@@ -40,7 +40,8 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
 - **Analysis History** — saved analyses in a local SQLite database, shown as a plain table (date, file name,
   result, confidence, model, second opinion, original file) with search, result filter, PDF export and deletion;
   original images that were moved or deleted are reported as missing.
-- **Model Performance** — how the analysis performed on the 1,042 held-out test images, in plain language:
+- **Model Performance** — how either model (switch in the header) performed on the 1,042 held-out test images,
+  in plain language:
   overall accuracy with its 95 % range, results by group and where mistakes happened, plus what the figures do
   not show. All values are recomputed from the stored per-image results at start-up and checked against the
   saved evaluation.

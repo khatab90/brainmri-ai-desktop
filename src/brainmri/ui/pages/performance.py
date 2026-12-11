@@ -1,8 +1,9 @@
 """Model Performance: how the analysis performed on images it had never seen, in plain language.
 
 Every figure comes from the bundled evaluation: recomputed by the application from the saved per-image outputs
-and checked against the saved values. Nothing here is typed in by hand. Technical metrics (ROC, F1, training
-curves, the second-opinion comparison) are in the developer diagnostics window.
+and checked against the saved values. Nothing here is typed in by hand. A switch in the header shows either model
+(it starts on, and follows, the main model). Technical metrics (ROC, F1, training curves, the paired test) are in
+the developer diagnostics window.
 """
 from __future__ import annotations
 
@@ -13,16 +14,22 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QWidget
 
 from brainmri.core.labels import CLASSES, display_name, display_names
-from brainmri.core.model_specs import MODEL_SPECS
+from brainmri.core.model_specs import MODEL_KEYS, MODEL_SPECS
 from brainmri.ui import icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.theme import Color, Space
-from brainmri.ui.widgets.basic import Banner, Card, KpiTile, clear_layout, label
+from brainmri.ui.widgets.basic import (
+    Banner,
+    Card,
+    CollapsibleSection,
+    KpiTile,
+    SegmentedControl,
+    clear_layout,
+    label,
+)
 from brainmri.ui.widgets.charts import NARROW_CHART, ChartCanvas, draw_confusion
 from brainmri.ui.widgets.data import DataTable
 from brainmri.ui.widgets.page import Page
-
-# Below this chart width the column names no longer fit side by side and are drawn at an angle instead.
 
 LIMITATIONS = (
     "Tested on public research images only; other hospitals, scanners and protocols were not tested.",
@@ -43,6 +50,12 @@ class PerformancePage(Page):
         super().__init__("Model Performance", "", parent)
         self.c = controller
         self.body.setSpacing(Space.M)
+        self.model_select = SegmentedControl([(k, MODEL_SPECS[k].display_name) for k in MODEL_KEYS],
+                                             controller.main_key)
+        self.model_select.setAccessibleName("Model shown")
+        self.model_select.setToolTip("Show the test results of either model")
+        self.model_select.changed.connect(self.refresh)
+        self.header_actions.addWidget(self.model_select, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.banner = Banner("", "danger")
         self.banner.hide()
@@ -78,25 +91,35 @@ class PerformancePage(Page):
         row.addWidget(cm_card, 1)
         self.body.addLayout(row, 1)
 
-        notes = Card("What these figures mean", padding=Space.M, spacing=Space.S)
+        # What the figures do and do not show: collapsed by default, plain lines (no warning icons).
+        notes = Card(padding=Space.M, spacing=Space.S)
+        top = QHBoxLayout()
+        top.setSpacing(Space.L)
+        self.notes = CollapsibleSection("What these figures mean")
         grid = QGridLayout()
         grid.setHorizontalSpacing(Space.XL)
-        grid.setVerticalSpacing(Space.S)
+        grid.setVerticalSpacing(Space.XS)
         for i, text in enumerate(LIMITATIONS):
-            grid.addLayout(self._bullet("alert", Color.TEXT_MUTED, text, "muted"), i // 2, i % 2)
+            grid.addWidget(label(f"•  {text}", "muted"), i // 2, i % 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        notes.body.addLayout(grid)
-        # The start-up check sits in the card's header row, next to the title, to keep the page short.
-        verified_box = QWidget()
-        self.verified = QHBoxLayout(verified_box)
+        self.notes.body.addLayout(grid)
+        top.addWidget(self.notes, 1)
+        # The start-up check sits on the same row as the section title, to keep the page short.
+        self.verified = QHBoxLayout()
         self.verified.setContentsMargins(0, 0, 0, 0)
-        notes.add_header_widget(verified_box)
+        top.addLayout(self.verified)
+        top.setAlignment(self.verified, Qt.AlignmentFlag.AlignTop)
+        notes.body.addLayout(top)
         self.body.addWidget(notes)
 
         controller.evaluationChanged.connect(self.refresh)
-        controller.mainModelChanged.connect(self.refresh)
+        controller.mainModelChanged.connect(self._main_model_changed)
         controller.modelsChanged.connect(self.refresh)
+        self.refresh()
+
+    def _main_model_changed(self, *_args) -> None:
+        self.model_select.set_current(self.c.main_key, emit=False)
         self.refresh()
 
     @staticmethod
@@ -135,7 +158,7 @@ class PerformancePage(Page):
                 self.banner.show()
                 self.cm_chart.show_message("Performance figures unavailable")
             return
-        key = self.c.main_key
+        key = self.model_select.current() or self.c.main_key
         ev = b.models[key]
         m = ev.metrics
         cm = np.asarray(m.confusion)

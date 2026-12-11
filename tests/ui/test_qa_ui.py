@@ -467,6 +467,14 @@ def test_model_choice_and_comparison_screen(qa_window, qtbot, phantom_file):
     qtbot.waitUntil(lambda: ws.view is not None and ws.view.cam.model_key == "resnet50", timeout=60_000)
     assert new.model_select.currentData() == "resnet50"
     assert "ResNet-50" in perf.subtitle_label.text()
+    # Model Performance follows the main model, and its own switch shows the other one without changing it.
+    assert perf.model_select.current() == "resnet50"
+    resnet_accuracy = perf.kpi["accuracy"].value.text()
+    perf.model_select.set_current("convnextv2_tiny")
+    assert "ConvNeXt V2 Tiny" in perf.subtitle_label.text() and c.settings.main_model == "resnet50"
+    assert perf.kpi["accuracy"].value.text() == f"{c.evaluation.models['convnextv2_tiny'].metrics.accuracy:.1%}"
+    assert resnet_accuracy == f"{c.evaluation.models['resnet50'].metrics.accuracy:.1%}"
+    assert not perf.notes.is_expanded()            # the notes on what the figures mean start collapsed
 
     # Model Comparison: both models, the main one marked; its button switches back.
     w.navigate("comparison")

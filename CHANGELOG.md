@@ -30,8 +30,9 @@ All notable changes to this project are documented here. The format follows
 - **Analysis History** is a plain table — date, file name, result, confidence, model, second opinion and whether
   the original file is still there — without thumbnails or an image preview.
 - Model Performance explains the held-out test results in plain terms: overall accuracy with its 95 % range,
-  correct results, results by group, where mistakes happened, and what the figures do and do not mean. The figures
-  are still recomputed from the stored per-image results and checked at start-up.
+  correct results, results by group, where mistakes happened, and what the figures do and do not mean (a collapsed
+  section without warning icons). A switch in the header shows either model; it starts on the main model. The
+  figures are still recomputed from the stored per-image results and checked at start-up.
 - The PDF report contains the result, scores, second-opinion agreement, the image and heatmap, overall performance
   (labelled as not being about the analysed image) and the disclaimer.
 - No menu bar: every command is a button on its screen, and the keyboard shortcuts still work everywhere.
@@ -42,6 +43,7 @@ All notable changes to this project are documented here. The format follows
   application: they ship in the installation's `licenses` folder and in the repository. The processor / graphics
   card choice appears only when an NVIDIA graphics card can actually be used; the Windows installer build always
   analyses on the CPU and says so in plain words.
+- About names the developer, Khatab Ahmed (also the copyright holder in `LICENSE` and the installer's publisher).
 - Status chips (for example "Agrees", "Main result") have their coloured background again, and the "Where mistakes
   happened" chart uses the application's teal and navy colours.
 - Every primary screen fits 1366 × 768 without scrolling; checked from 1024 × 680 to 1920 × 1080.
