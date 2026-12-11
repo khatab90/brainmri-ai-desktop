@@ -16,7 +16,7 @@ from brainmri.core.errors import ReportError
 from brainmri.core.evaluation import EvaluationBundle
 from brainmri.core.gradcam import overlay
 from brainmri.core.labels import CLASSES, display_name
-from brainmri.core.model_specs import PRIMARY_KEY
+from brainmri.core.model_specs import MODEL_SPECS
 from brainmri.services.analysis import AnalysisResult, AnalysisService
 
 DISCLAIMER = (
@@ -58,11 +58,12 @@ table.grid th { background-color: #EFF4F7; color: #123B50; text-align: left; }
 
 def build_report_html(result: AnalysisResult, service: AnalysisService, evaluation: EvaluationBundle | None,
                       doc: QTextDocument) -> str:
-    """Plain-language report: no model names, layers, file hashes or training details (those stay internal)."""
+    """Plain-language report naming the two models; no layers, file hashes or training details."""
     img = result.image
-    p = result.primary
+    p = result.main
+    main_name, second_name = MODEL_SPECS[result.main_key].display_name, MODEL_SPECS[result.second_key].display_name
     target = p.predicted_index
-    cam = service.gradcam(result, PRIMARY_KEY, target)
+    cam = service.gradcam(result, result.main_key, target)
     doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("img://input"), _qimage(img.gray256))
     doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("img://cam"),
                     _qimage(overlay(img.gray256, cam.cam)))
@@ -76,20 +77,22 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, evaluati
              f"<p class='disc'><b>Disclaimer.</b> {_e(DISCLAIMER)}</p>",
              "<h2>1. Result</h2>",
              f"<p class='pred'>{_e(display_name(p.predicted_index))} — confidence {p.confidence:.1%}</p>",
+             f"<p class='note'>Result of the {_e(main_name)} model; {_e(second_name)} gives the second "
+             "opinion.</p>",
              "<table class='grid'><tr><th>Group</th><th>Score</th></tr>"]
     for i, c in enumerate(CLASSES):
         b = " style='font-weight:bold'" if i == p.predicted_index else ""
         parts.append(f"<tr{b}><td>{_e(display_name(c))}</td><td>{p.probabilities[i]:.1%}</td></tr>")
     parts.append("</table>")
-    base = result.baseline
+    base = result.second
     if base is None:
-        parts.append("<p><b>Second opinion:</b> not available for this analysis.</p>")
+        parts.append(f"<p><b>Second opinion ({_e(second_name)}):</b> not available for this analysis.</p>")
     elif result.models_agree:
-        parts.append(f"<p><b>Second opinion: agrees.</b> An independent second analysis also indicates "
+        parts.append(f"<p><b>Second opinion ({_e(second_name)}): agrees.</b> It also indicates "
                      f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence). Agreement does "
                      "not prove that the result is correct.</p>")
     else:
-        parts.append(f"<p><b>Second opinion: differs.</b> An independent second analysis indicates "
+        parts.append(f"<p><b>Second opinion ({_e(second_name)}): differs.</b> It indicates "
                      f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence) instead. Treat "
                      "this result with extra caution.</p>")
     parts += ["<h2>2. Image and heatmap</h2>",
@@ -108,13 +111,13 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, evaluati
     if img.warnings:
         parts.append("<p class='note'><b>Image notes:</b> " + _e(" ".join(img.warnings)) + "</p>")
     if evaluation is not None:
-        ev = evaluation.models[PRIMARY_KEY]
+        ev = evaluation.models[result.main_key]
         m = ev.metrics
         correct = int(np.trace(np.asarray(m.confusion)))
         ci = ev.saved_metrics.get("test", {}).get("ci95_bootstrap", {}).get("accuracy")
         ci_text = f"; 95% range {ci[0]:.1%} to {ci[1]:.1%}" if ci else ""
         parts += ["<h2>3. Overall performance (not about this image)</h2>",
-                  f"<p>On {m.n:,} held-out test images that were not used to build the analysis, it gave the "
+                  f"<p>On {m.n:,} held-out test images that were not used to build it, {_e(main_name)} gave the "
                   f"correct result for {correct:,} ({m.accuracy:.1%}{ci_text}). These figures describe the "
                   "analysis in general; they do not indicate how reliable the result above is. They come from "
                   "public research image collections and may be optimistic for images from other hospitals or "

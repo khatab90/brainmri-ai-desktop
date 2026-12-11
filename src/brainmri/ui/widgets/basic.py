@@ -123,6 +123,10 @@ class Card(QFrame):
             self.header.addLayout(titles, 1)
             self.body.addLayout(self.header)
 
+    def set_title(self, text: str) -> None:
+        if self.title_label is not None:
+            self.title_label.setText(text)
+
     def set_subtitle(self, text: str) -> None:
         if self.subtitle_label is not None:
             self.subtitle_label.setText(text)

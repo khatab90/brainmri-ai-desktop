@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from brainmri.core.inference import Prediction
 from brainmri.core.labels import CLASSES, display_name
-from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY
+from brainmri.core.model_specs import MODEL_KEYS, MODEL_SPECS, PRIMARY_KEY, other_model
 from brainmri.storage.history import HistoryRecord
 from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController
@@ -52,11 +52,13 @@ def _second_opinion(rec: HistoryRecord) -> str:
         except (KeyError, TypeError, ValueError):
             continue
         preds[p.model_key] = p
-    main, second = preds.get(PRIMARY_KEY), preds.get(BASELINE_KEY)
+    main_key = rec.primary_model if rec.primary_model in MODEL_KEYS else PRIMARY_KEY
+    main, second = preds.get(main_key), preds.get(other_model(main_key))
     if main is None or second is None:
         return "Not available"
     verdict = "Agrees" if second.predicted_index == main.predicted_index else "Differs"
-    return f"{verdict} ({display_name(second.predicted_index)}, {pct(second.confidence)})"
+    name = MODEL_SPECS[other_model(main_key)].display_name
+    return f"{verdict} ({name}: {display_name(second.predicted_index)}, {pct(second.confidence)})"
 
 
 COLUMNS = ("Image", "Date", "File name", "Result", "Original file")
@@ -264,6 +266,8 @@ class HistoryPage(Page):
             ("Date", local_time(rec.created_at, seconds=True)), ("File name", rec.image_name),
             ("Original file", rec.image_path or "Not recorded"), ("Dimensions", f"{rec.image_width} × "
                                                                                f"{rec.image_height} px"),
+            ("Model", MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS
+             else rec.primary_model),
             ("Second opinion", _second_opinion(rec))])
 
     def selected_ids(self) -> list[int]:
@@ -281,7 +285,7 @@ class HistoryPage(Page):
         n = len(self.selected_ids())
         busy = self.c.busy
         self.open_button.setEnabled(n == 1)
-        self.pdf_button.setEnabled(n == 1 and not busy and self.c.primary_ready)
+        self.pdf_button.setEnabled(n == 1 and not busy and self.c.analysis_ready)
         self.delete_button.setEnabled(n >= 1 and not busy)
         self.delete_all_button.setEnabled(self.c.history.count() > 0 and not busy)
 

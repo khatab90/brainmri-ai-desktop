@@ -11,7 +11,6 @@ from PySide6.QtWidgets import QDialog, QVBoxLayout, QWidget
 from brainmri.core.model_specs import MODEL_SPECS
 from brainmri.ui.controller import AppController, ModelState
 from brainmri.ui.format import grouped_hash
-from brainmri.ui.pages.comparison import ComparisonPage
 from brainmri.ui.pages.metrics import MetricsPage
 from brainmri.ui.theme import Space
 from brainmri.ui.widgets.basic import Banner, Card, add_tab, label, tab_widget
@@ -91,8 +90,6 @@ class DiagnosticsDialog(QDialog):
         self.tabs = tab_widget()
         lay.addWidget(self.tabs, 1)
         self.metrics = MetricsPage(controller)
-        self.comparison = ComparisonPage(controller)
         self.model_info = ModelInfoPanel(controller)
         self.tabs.addTab(self.metrics, "Evaluation")
-        self.tabs.addTab(self.comparison, "Model comparison")
         self.tabs.addTab(self.model_info, "Models && data")

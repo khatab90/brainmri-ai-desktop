@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
 
 from brainmri.core.labels import CLASSES, display_name, display_names
-from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY
+from brainmri.core.model_specs import MODEL_SPECS, PRIMARY_KEY
 from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController, CamView, OriginalImage
 from brainmri.ui.format import human_bytes, local_time, pct
@@ -66,6 +66,7 @@ class WorkspacePage(Page):
         self._result = None
         self._original: OriginalImage | None = None
         self._source = PRIMARY_KEY
+        self._main_key = PRIMARY_KEY
         self._request = 0
         self._dirty = False
         self.view: CamView | None = None
@@ -178,7 +179,8 @@ class WorkspacePage(Page):
 
         hero = Card(padding=Space.L, spacing=2)
         top = QHBoxLayout()
-        top.addWidget(label("RESULT", "caption", wrap=False))
+        self.result_caption = label("RESULT", "caption", wrap=False)
+        top.addWidget(self.result_caption)
         top.addStretch(1)
         self.saved_pill = Pill()
         top.addWidget(self.saved_pill)
@@ -209,9 +211,17 @@ class WorkspacePage(Page):
         self.agree_text = label("", "body")
         line.addWidget(self.agree_text, 1)
         second.body.addLayout(line)
+        links = QHBoxLayout()
+        links.setSpacing(Space.L)
         self.source_link = link_button("Show its heatmap", SECOND_OPINION_NOTE)
         self.source_link.clicked.connect(self._toggle_source)
-        second.body.addWidget(self.source_link)
+        links.addWidget(self.source_link)
+        self.swap_link = link_button("Use as main result", "Show this model's result as the main result. Your "
+                                     "choice is kept for the next analyses (also in New Analysis).")
+        self.swap_link.clicked.connect(self._swap_main)
+        links.addWidget(self.swap_link)
+        links.addStretch(1)
+        second.body.addLayout(links)
         self.second_card = second
         panel.body.addWidget(second)
 
@@ -238,20 +248,24 @@ class WorkspacePage(Page):
             self._update_buttons()
             return
         new = r is not self._result
+        switched = not new and r.main_key != self._main_key      # the user chose the other model as main
         self._fill_result(r)
-        if new:
-            self._result, self._original, self.view = r, None, None
-            self._source = PRIMARY_KEY
-            self.orig_view.set_image(r.image.gray256)
+        if new or switched:
+            if new:
+                self._result, self._original = r, None
+                self.orig_view.set_image(r.image.gray256)
+            self.view = None
+            self._main_key = self._source = r.main_key
             self.cam_view.set_image(None, "Preparing the heatmap…")
-            self._fill_targets(r.primary.predicted_index)
+            self._fill_targets(r.main.predicted_index)
             self._update_second_opinion()
             self._show_mode(self.image_mode.current())
             self.request()
         self._update_buttons()
 
     def _fill_result(self, r) -> None:
-        p = r.primary
+        p = r.main
+        self.result_caption.setText(f"RESULT · {MODEL_SPECS[r.main_key].display_name}")
         saved = f" · saved as #{r.record_id}" if r.record_id is not None else ""
         self.subtitle_label.setText(f"{r.image.file_name} · analysed {local_time(r.created_at)}{saved}")
         self.subtitle_label.show()
@@ -277,19 +291,21 @@ class WorkspacePage(Page):
         r = self._result
         if r is None:
             return
-        b = r.baseline
+        b = r.second
+        name = MODEL_SPECS[r.second_key].display_name
+        self.second_card.set_title(f"Second opinion · {name}")
         if b is None:
             self.agree_pill.set_state("Not available", "neutral")
             self.agree_text.setText("The second opinion was not available for this analysis.")
             icon_name, color = "circle", Color.TEXT_MUTED
         elif r.models_agree:
             self.agree_pill.set_state("Agrees", "success")
-            self.agree_text.setText(f"An independent second analysis also indicates "
+            self.agree_text.setText(f"The second model, {name}, also indicates "
                                     f"{display_name(b.predicted_index)} ({pct(b.confidence)} confidence).")
             icon_name, color = "check", Color.SUCCESS
         else:
             self.agree_pill.set_state("Differs", "warning")
-            self.agree_text.setText(f"An independent second analysis indicates {display_name(b.predicted_index)} "
+            self.agree_text.setText(f"The second model, {name}, indicates {display_name(b.predicted_index)} "
                                     f"({pct(b.confidence)} confidence) instead. Treat this result with extra "
                                     "caution.")
             icon_name, color = "alert", Color.WARNING
@@ -299,20 +315,31 @@ class WorkspacePage(Page):
 
     def _update_source_link(self) -> None:
         r = self._result
-        available = r is not None and r.baseline is not None and self.c.model_ready(BASELINE_KEY)
+        available = r is not None and r.second is not None and self.c.model_ready(r.second_key)
         self.source_link.setVisible(available)
-        self.source_link.setText("Back to the main heatmap" if self._source == BASELINE_KEY else "Show its heatmap")
+        self.swap_link.setVisible(r is not None and r.second is not None)
+        on_second = r is not None and self._source == r.second_key
+        self.source_link.setText("Back to the main heatmap" if on_second else "Show its heatmap")
 
     def _models_changed(self) -> None:
-        if self._source == BASELINE_KEY and not self.c.model_ready(BASELINE_KEY):
-            self._set_source(PRIMARY_KEY)
+        r = self._result
+        if r is not None and self._source == r.second_key and not self.c.model_ready(r.second_key):
+            self._set_source(r.main_key)
         self._update_source_link()
         if self._result is not None and self.view is None:
             self.request()
         self._update_buttons()
 
+    def _swap_main(self) -> None:
+        r = self._result
+        if r is not None and r.second is not None:
+            self.c.set_main_model(r.second_key)
+
     def _toggle_source(self) -> None:
-        self._set_source(PRIMARY_KEY if self._source == BASELINE_KEY else BASELINE_KEY)
+        r = self._result
+        if r is None:
+            return
+        self._set_source(r.main_key if self._source == r.second_key else r.second_key)
         if self.image_mode.current() == "image":
             self.image_mode.set_current("heatmap")
         self.request()
@@ -360,7 +387,7 @@ class WorkspacePage(Page):
             self.view_caption.setText(where)
             self.view_caption.setToolTip("")
             return
-        source = " · second opinion" if v is not None and v.cam.model_key == BASELINE_KEY else ""
+        source = f" · {MODEL_SPECS[v.cam.model_key].display_name}" if v is not None else ""
         target = display_name(v.cam.target_index) if v is not None else ""
         self.view_caption.setText(f"{where} · heatmap for {target}{source}" if target else where)
         self.view_caption.setToolTip(plain_tooltip(HEATMAP_NOTE))
@@ -373,7 +400,7 @@ class WorkspacePage(Page):
             b.setVisible(r is not None)
         self.save_button.setEnabled(r is not None and not saved and not busy and self.c.service is not None)
         self.save_button.setText(f"Saved as #{r.record_id}" if saved else "Save to history")
-        self.pdf_button.setEnabled(r is not None and not busy and self.c.primary_ready)
+        self.pdf_button.setEnabled(r is not None and not busy and self.c.analysis_ready)
         self.image_button.setEnabled(self.view is not None and not busy)
 
     # -- heatmap ----------------------------------------------------------------------------------

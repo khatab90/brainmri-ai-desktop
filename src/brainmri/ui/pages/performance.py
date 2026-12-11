@@ -13,17 +13,16 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QWidget
 
 from brainmri.core.labels import CLASSES, display_name, display_names
-from brainmri.core.model_specs import PRIMARY_KEY
+from brainmri.core.model_specs import MODEL_SPECS
 from brainmri.ui import icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.theme import Color, Space
 from brainmri.ui.widgets.basic import Banner, Card, KpiTile, clear_layout, label
-from brainmri.ui.widgets.charts import ChartCanvas, draw_confusion
+from brainmri.ui.widgets.charts import NARROW_CHART, ChartCanvas, draw_confusion
 from brainmri.ui.widgets.data import DataTable
 from brainmri.ui.widgets.page import Page
 
 # Below this chart width the column names no longer fit side by side and are drawn at an angle instead.
-NARROW_CHART = 460
 
 LIMITATIONS = (
     "Tested on public research images only; other hospitals, scanners and protocols were not tested.",
@@ -96,6 +95,8 @@ class PerformancePage(Page):
         self.body.addWidget(notes)
 
         controller.evaluationChanged.connect(self.refresh)
+        controller.mainModelChanged.connect(self.refresh)
+        controller.modelsChanged.connect(self.refresh)
         self.refresh()
 
     @staticmethod
@@ -125,7 +126,7 @@ class PerformancePage(Page):
                        colorbar=False, square=False, xrotation=30 if self._cm_narrow else 0,
                        xticklabels=names if self._cm_narrow else wrapped)
 
-    def refresh(self) -> None:
+    def refresh(self, *_args) -> None:
         b = self.c.evaluation
         if b is None:
             if self.c.evaluation_error:
@@ -134,12 +135,13 @@ class PerformancePage(Page):
                 self.banner.show()
                 self.cm_chart.show_message("Performance figures unavailable")
             return
-        ev = b.models[PRIMARY_KEY]
+        key = self.c.main_key
+        ev = b.models[key]
         m = ev.metrics
         cm = np.asarray(m.confusion)
         correct = int(np.trace(cm))
-        self.subtitle_label.setText(f"Measured on {_count(m.n)} test images the analysis had never seen — not about "
-                                    "any image you analyse.")
+        self.subtitle_label.setText(f"{MODEL_SPECS[key].display_name} on {_count(m.n)} test images it "
+                                    "had never seen — not about any image you analyse.")
         self.subtitle_label.show()
         self.banner.hide()
         ci = ev.saved_metrics.get("test", {}).get("ci95_bootstrap", {}).get("accuracy")

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from brainmri.core.labels import CLASSES
+from brainmri.core.labels import CLASSES, display_name
 
 pytestmark = [pytest.mark.ui, pytest.mark.models]
 
@@ -35,7 +35,7 @@ def qa_window(qapp, qtbot, tmp_path, registry):
     w.show()
     controller.start()
     qtbot.waitUntil(lambda: not controller.models_loading and not controller.evaluation_loading, timeout=180_000)
-    assert controller.primary_ready and controller.model_ready("resnet50")
+    assert controller.analysis_ready and controller.model_ready("resnet50")
     yield w, controller, errors
     controller.shutdown(60_000)
     assert not UNHANDLED_ERRORS, UNHANDLED_ERRORS
@@ -398,7 +398,8 @@ def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_fil
             if mode:
                 page.image_mode.set_current(mode)
                 qtbot.wait(150)
-            found += [f"{key}/{mode}: {t}" for t in find_technical_terms(w)]
+            if key != "comparison":        # presentation screen: standard metric names are expected there
+                found += [f"{key}/{mode}: {t}" for t in find_technical_terms(w)]
     menu_texts = [a.text() for m in w.menuBar().actions() for a in m.menu().actions()]
     found += [f"menu: {t}" for t in menu_texts if has_technical_term(t)]
     about = w.show_about()
@@ -437,3 +438,58 @@ def test_processing_choice_only_with_a_usable_graphics_card(qa_window, qtbot, mo
     note = resolve_device("cuda").note
     assert note and not has_technical_term(note)
     assert errors == []
+
+
+def test_model_choice_and_comparison_screen(qa_window, qtbot, phantom_file):
+    """The main model is optional to choose (New Analysis selector, workspace link, Model Comparison button): the
+    choice switches the open result at once, drives Model Performance and new analyses, and is saved with them."""
+    w, c, errors = qa_window
+    rid = _analyse_and_save(qtbot, w, c, phantom_file)
+    r = c.result
+    assert r.main_key == "convnextv2_tiny" and r.second is not None
+    ws, new, comp, perf = (w.pages[k] for k in ("workspace", "new", "comparison", "performance"))
+    assert ws.result_caption.text() == "RESULT · ConvNeXt V2 Tiny"
+    assert ws.second_card.title_label.text() == "Second opinion · ResNet-50"
+    assert "ConvNeXt V2 Tiny" in perf.subtitle_label.text()
+
+    # Workspace: "Use as main result" swaps the models without a new analysis.
+    w.navigate("workspace")
+    qtbot.waitUntil(lambda: ws.swap_link.isVisible(), timeout=10_000)
+    ws.swap_link.click()
+    assert c.settings.main_model == "resnet50" and c.result is r and r.main_key == "resnet50"
+    assert ws.result_caption.text() == "RESULT · ResNet-50"
+    assert ws.predicted_text() == display_name(r.predictions["resnet50"].predicted_index)
+    assert ws.second_card.title_label.text() == "Second opinion · ConvNeXt V2 Tiny"
+    qtbot.waitUntil(lambda: ws.view is not None and ws.view.cam.model_key == "resnet50", timeout=60_000)
+    assert new.model_select.currentData() == "resnet50"
+    assert "ResNet-50" in perf.subtitle_label.text()
+
+    # Model Comparison: both models, the main one marked; its button switches back.
+    w.navigate("comparison")
+    qtbot.wait(100)
+    cards = comp.cards
+    assert cards["resnet50"].role.isVisible() and not cards["resnet50"].use_button.isVisible()
+    assert cards["convnextv2_tiny"].use_button.isVisible()
+    assert cards["convnextv2_tiny"].result.text() == display_name(r.predictions["convnextv2_tiny"].predicted_index)
+    assert comp.table.cell_text(0, 0) == "Accuracy" and comp.table.cell_text(0, 1).endswith("%")
+    assert "McNemar" in comp.verdict.text()
+    qtbot.waitUntil(cards["convnextv2_tiny"].use_button.isEnabled, timeout=60_000)
+    cards["convnextv2_tiny"].use_button.click()
+    assert c.settings.main_model == "convnextv2_tiny" and r.main_key == "convnextv2_tiny"
+
+    # New Analysis selector: a new analysis uses the chosen model and saves it as the record's model.
+    new.model_select.setCurrentIndex(new.model_select.findData("resnet50"))
+    assert c.settings.main_model == "resnet50"
+    w.navigate("new")
+    _load(qtbot, new, phantom_file)
+    qtbot.waitUntil(new.analyze_button.isEnabled, timeout=30_000)
+    new.analyze_button.click()
+    qtbot.waitUntil(lambda: c.result is not r and c.result is not None, timeout=120_000)
+    assert c.result.main_key == "resnet50"
+    qtbot.waitUntil(ws.save_button.isEnabled, timeout=60_000)
+    ws.save_button.click()
+    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)
+    assert c.history.get(c.result.record_id).primary_model == "resnet50"
+    assert c.history.get(rid).primary_model == "convnextv2_tiny"     # earlier records keep their model
+    assert errors == []
+

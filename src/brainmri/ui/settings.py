@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QSettings
 
 from brainmri.core.device import DEVICE_PREFERENCES
+from brainmri.core.model_specs import MODEL_KEYS, PRIMARY_KEY
 
 
 class AppSettings:
@@ -23,6 +24,19 @@ class AppSettings:
         if value not in DEVICE_PREFERENCES:
             raise ValueError(f"unknown device preference {value!r}")
         self._s.setValue("inference/device", value)
+        self._s.sync()
+
+    @property
+    def main_model(self) -> str:
+        """Model whose prediction is the result; the other one is the second opinion."""
+        value = str(self._s.value("analysis/main_model", PRIMARY_KEY))
+        return value if value in MODEL_KEYS else PRIMARY_KEY
+
+    @main_model.setter
+    def main_model(self, value: str) -> None:
+        if value not in MODEL_KEYS:
+            raise ValueError(f"unknown model {value!r}")
+        self._s.setValue("analysis/main_model", value)
         self._s.sync()
 
     @property

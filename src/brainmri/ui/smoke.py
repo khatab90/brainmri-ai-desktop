@@ -107,10 +107,10 @@ class SmokeDriver:
         ws = w.pages["workspace"]
         probs = ws.probabilities()
         self._check("analysis", len(probs) == NUM_CLASSES and abs(sum(probs) - 1) < 1e-4
-                    and ws.predicted_text() == display_name(res.primary.predicted_index),
-                    predicted=res.primary.predicted_class, probabilities=probs,
-                    baseline=res.baseline.predicted_class if res.baseline else None,
-                    inference_ms=round(res.primary.inference_ms, 1))
+                    and ws.predicted_text() == display_name(res.main.predicted_index),
+                    predicted=res.main.predicted_class, probabilities=probs,
+                    second=res.second.predicted_class if res.second else None, main_model=res.main_key,
+                    inference_ms=round(res.main.inference_ms, 1))
 
         self._wait(lambda: ws.save_button.isEnabled(), "Save button")
         ws.save_button.click()
@@ -146,7 +146,8 @@ class SmokeDriver:
     # Buttons that must stay visible (inside the window, not scrolled away) on each page.
     KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "save_button", "pdf_button"),
                    "history": ("open_button", "delete_all_button"), "settings": ("about_button",)}
-    SCREENS = ("new", "workspace", "history", "performance", "settings")
+    SCREENS = ("new", "workspace", "history", "comparison", "performance", "settings")
+    EXPERT_SCREENS = ("comparison",)     # standard metric names are expected there (see ui.text)
 
     def _inside_window(self, widget) -> bool:
         if not widget.isVisible():
@@ -194,7 +195,7 @@ class SmokeDriver:
                          if p.isVisible() and p.scrolls()]
                 if inner:
                     panels[name] = inner
-                found = find_technical_terms(page)
+                found = [] if key in self.EXPERT_SCREENS else find_technical_terms(page)
                 if found:
                     terms[name] = found
                 self._shot(folder, f"{i:02d}_{name}")
@@ -208,7 +209,7 @@ class SmokeDriver:
         terms_about = find_technical_terms(about)
         if terms_about:
             terms["about_dialog"] = terms_about
-        self._shot(folder, "06_about_dialog", about)
+        self._shot(folder, f"{len(self.SCREENS) + 1:02d}_about_dialog", about)
         about.close()
         sidebar_terms = find_technical_terms(w.sidebar)
         if sidebar_terms:

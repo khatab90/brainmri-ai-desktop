@@ -30,8 +30,13 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
   The file is validated (format, size, decoding) and only read, never modified. The latest saved analyses are
   listed next to it.
 - **Analysis workspace** — the image with an **Image / Heatmap / Side by side** switch, the result and its
-  confidence, scores for all four groups, and a **second opinion**: whether an independent second analysis
-  (the baseline model) agrees. The heatmap can be shown for any group, with adjustable opacity, and saved as PNG.
+  confidence, scores for all four groups, and a **second opinion**: whether the other model agrees. The heatmap
+  can be shown for either model and any group, with adjustable opacity, and saved as PNG.
+- **Model choice (optional)** — ConvNeXt V2 Tiny is the recommended main model. ResNet-50 can be chosen instead
+  in New Analysis (Model), or with **Use as main result** / **Use as main model**; both models always analyse
+  the image, and the choice is saved with each analysis.
+- **Model Comparison** — both models side by side: their results for the current image, a score chart, accuracy,
+  average recall, F1 and ROC-AUC on the same test images, and the paired McNemar test.
 - **Analysis History** — saved analyses in a local SQLite database with thumbnails, search, result filter, PDF
   export and deletion; original images that were moved or deleted are reported as missing.
 - **Model Performance** — how the analysis performed on the 1,042 held-out test images, in plain language:
@@ -42,9 +47,8 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
   can be used) and the data and log locations. **Help** has About and the licences.
 - **PDF report** — result, scores, second-opinion agreement, image and heatmap, overall performance and the
   disclaimer.
-- The screens use plain language and do not show model names or training details. Developers open the full
-  technical evaluation (per-model metrics, ROC curves, training curves, model comparison, checksums, datasets)
-  with `Ctrl+Shift+D`.
+- The screens use plain language and do not show training details. Developers open the full technical evaluation
+  (per-model metrics, ROC curves, training curves, checksums, datasets) with `Ctrl+Shift+D`.
 - The window layout is fixed: sidebar, page header and status bar stay in place, and every primary screen fits
   1366 × 768 without scrolling (checked from 1024 × 680 up to 1920 × 1080).
 - CUDA is used automatically when a CUDA build of PyTorch and an NVIDIA GPU are available; otherwise the CPU.
@@ -78,7 +82,7 @@ channels and ImageNet-normalized — identical to training. Inference runs in FP
 4. Review the result, the heatmap and the second opinion; **Save to history** or **Export report** as PDF.
 
 Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export report,
-`Ctrl+1` … `Ctrl+4` switch screens, `Ctrl+Shift+D` developer diagnostics.
+`Ctrl+1` … `Ctrl+5` switch screens, `Ctrl+Shift+D` developer diagnostics.
 
 ### Data stored on your computer
 

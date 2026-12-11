@@ -7,6 +7,7 @@ from collections.abc import Sequence
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from matplotlib.ticker import PercentFormatter
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -63,10 +64,18 @@ class ChartCanvas(FigureCanvasQTAgg):
         self.draw_idle()
 
 
+NARROW_CHART = 460
+"""Below this width (px) charts draw their category labels single-line at an angle instead of wrapped."""
+
+
 def draw_grouped_bars(canvas: ChartCanvas, categories: Sequence[str], series: Sequence[tuple[str, Sequence[float],
                       str]], *, title: str = "", ylabel: str = "", ymin: float = 0.0, ymax: float = 1.0,
-                      value_fmt: str = "{:.3f}", label_size: float = 8.0) -> None:
-    """Bars grouped by category, one colour per series; values annotated above the bars."""
+                      value_fmt: str = "{:.3f}", label_size: float = 8.0, percent_axis: bool = False,
+                      xrotation: float = 0) -> None:
+    """Bars grouped by category, one colour per series; values annotated above the bars.
+
+    The legend sits above the plot, so category labels wrapped onto two lines never run into it.
+    """
     ax = canvas.new_axes()
     n = len(series)
     x = np.arange(len(categories))
@@ -75,16 +84,18 @@ def draw_grouped_bars(canvas: ChartCanvas, categories: Sequence[str], series: Se
         bars = ax.bar(x + (i - (n - 1) / 2) * width, values, width * 0.92, label=name, color=color, zorder=2)
         ax.bar_label(bars, labels=[value_fmt.format(v) for v in values], padding=2, fontsize=label_size,
                      color=Color.TEXT_SECONDARY)
-    ax.set_xticks(x, categories)
+    ax.set_xticks(x, categories, rotation=xrotation, ha="right" if xrotation else "center", rotation_mode="anchor")
     ax.tick_params(axis="x", length=0)
     ax.grid(axis="x", visible=False)
     span = ymax - ymin
     ax.set_ylim(ymin, ymax + span * 0.1)
+    if percent_axis:
+        ax.yaxis.set_major_formatter(PercentFormatter(xmax=1.0, decimals=0))
     if ylabel:
         ax.set_ylabel(ylabel)
     if title:
         ax.set_title(title, loc="left")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=max(n, 1))
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=max(n, 1), frameon=False, borderaxespad=0.2)
     canvas.draw_idle()
 
 

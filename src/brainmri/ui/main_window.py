@@ -12,6 +12,7 @@ from brainmri.ui import dialogs, icons
 from brainmri.ui.about import AboutDialog, open_licences
 from brainmri.ui.controller import AppController
 from brainmri.ui.diagnostics import DiagnosticsDialog
+from brainmri.ui.pages.comparison import ComparisonPage
 from brainmri.ui.pages.history import HistoryPage
 from brainmri.ui.pages.new_analysis import NewAnalysisPage
 from brainmri.ui.pages.performance import PerformancePage
@@ -26,13 +27,14 @@ log = logging.getLogger(__name__)
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("new", "New Analysis", "new"),
     ("history", "Analysis History", "history"),
+    ("comparison", "Model Comparison", "compare"),
     ("performance", "Model Performance", "metrics"),
     ("settings", "Settings", "settings"),
 )
 # Pages reached from other pages rather than the sidebar, with the sidebar item they belong to.
 SUB_PAGES: dict[str, str] = {"workspace": "new"}
 PAGE_CLASSES = {"new": NewAnalysisPage, "workspace": WorkspacePage, "history": HistoryPage,
-                "performance": PerformancePage, "settings": SettingsPage}
+                "comparison": ComparisonPage, "performance": PerformancePage, "settings": SettingsPage}
 SHUTDOWN_TIMEOUT_MS = 15000
 
 
@@ -149,7 +151,7 @@ class MainWindow(QMainWindow):
         r = self.c.result
         idle = not self.c.busy
         self.act_save.setEnabled(r is not None and r.record_id is None and idle and self.c.service is not None)
-        self.act_pdf.setEnabled(r is not None and idle and self.c.primary_ready)
+        self.act_pdf.setEnabled(r is not None and idle and self.c.analysis_ready)
 
     # -- navigation and messages ----------------------------------------------------------------
     def navigate(self, key: str) -> None:

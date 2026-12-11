@@ -22,7 +22,7 @@ from brainmri.core.errors import BrainMRIError
 from brainmri.core.evaluation import EvaluationBundle, load_evaluation_bundle
 from brainmri.core.gradcam import GradCamResult
 from brainmri.core.labels import display_name
-from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
+from brainmri.core.model_specs import MODEL_KEYS, MODEL_SPECS, other_model
 from brainmri.core.models import LoadedModel, ModelRegistry
 from brainmri.core.preprocessing import LoadedImage, load_gray_original, load_image
 from brainmri.paths import evaluation_dir, models_dir, user_data_dir
@@ -33,7 +33,6 @@ from brainmri.ui.settings import AppSettings
 from brainmri.ui.workers import TaskRunner
 
 log = logging.getLogger(__name__)
-MODEL_KEYS = (PRIMARY_KEY, BASELINE_KEY)
 PREVIEW_MAX_SIDE = 1024
 DISPLAY_MAX_SIDE = 2048   # originals larger than this are shown downscaled in the heatmap view
 ENGINE_FAILED_TEXT = ("The analysis engine could not be started, so images cannot be analysed. Details were written "
@@ -56,7 +55,7 @@ class ModelStatus:
 
     @property
     def name(self) -> str:
-        """Internal model name: logs and developer diagnostics only, never the ordinary screens."""
+        """Display name of the model (e.g. "ConvNeXt V2 Tiny")."""
         return MODEL_SPECS[self.key].display_name
 
 
@@ -87,6 +86,7 @@ class AppController(QObject):
     modelsChanged = Signal()  # noqa: N815 - Qt signal naming
     evaluationChanged = Signal()  # noqa: N815
     resultChanged = Signal()  # noqa: N815
+    mainModelChanged = Signal()  # noqa: N815 - the user chose another main model
     analysisFinished = Signal()  # noqa: N815
     recordOpened = Signal(str)  # noqa: N815 - page key to show
     historyChanged = Signal()  # noqa: N815
@@ -120,12 +120,33 @@ class AppController(QObject):
     def busy(self) -> bool:
         return self.runner.busy
 
-    @property
-    def primary_ready(self) -> bool:
-        return self.service is not None and self.models[PRIMARY_KEY].state is ModelState.LOADED
-
     def model_ready(self, key: str) -> bool:
         return self.service is not None and self.models[key].state is ModelState.LOADED
+
+    @property
+    def main_key(self) -> str:
+        """The model that gives the result: the user's choice, or the other model if the chosen one failed."""
+        chosen = self.settings.main_model
+        if not self.model_ready(chosen) and self.model_ready(other_model(chosen)):
+            return other_model(chosen)
+        return chosen
+
+    @property
+    def analysis_ready(self) -> bool:
+        """An image can be analysed: the main model is loaded."""
+        return self.model_ready(self.main_key)
+
+    def set_main_model(self, key: str) -> None:
+        """Choose the model that gives the result. The current analysis switches at once (both models' predictions
+        are already computed); saved analyses keep the model they were saved with."""
+        if key == self.settings.main_model:
+            return
+        self.settings.main_model = key
+        self.mainModelChanged.emit()
+        r = self.result
+        if r is not None and key in r.predictions and r.main_key != key:
+            r.main_key = key
+            self.resultChanged.emit()
 
     @property
     def engine_state(self) -> str:
@@ -133,9 +154,10 @@ class AppController(QObject):
         if self.models_loading or (self.service is None and not any(
                 st.state is ModelState.FAILED for st in self.models.values())):
             return "starting"
-        if not self.primary_ready:
+        ready = [k for k in MODEL_KEYS if self.model_ready(k)]
+        if not ready:
             return "failed"
-        return "ready" if self.model_ready(BASELINE_KEY) else "limited"
+        return "ready" if len(ready) == len(MODEL_KEYS) else "limited"
 
     def engine_status(self) -> str:
         return {"starting": "Preparing the analysis engine…", "ready": "Ready",
@@ -231,20 +253,20 @@ class AppController(QObject):
         self.runner.submit("reading the image", work, on_done, on_error, compute=False)
 
     def analyze(self, image: LoadedImage, on_error: Callable[[str], None] | None = None) -> bool:
-        if not self.primary_ready or self.service is None:
+        if not self.analysis_ready or self.service is None:
             return False
-        service = self.service
+        service, main_key = self.service, self.main_key
         self.statusMessage.emit(f"Analysing {image.file_name}…")
 
         def done(result: AnalysisResult) -> None:
             self.result = result
-            p = result.primary
+            p = result.main
             self.statusMessage.emit(f"Analysis complete: {display_name(p.predicted_index)} "
                                     f"({p.confidence:.1%} confidence)")
             self.resultChanged.emit()
             self.analysisFinished.emit()
 
-        self.runner.submit("analysing the image", lambda: service.analyze(image), done,
+        self.runner.submit("analysing the image", lambda: service.analyze(image, main_key), done,
                            on_error or self._error("Analysis failed"))
         return True
 

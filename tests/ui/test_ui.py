@@ -52,6 +52,18 @@ def test_settings_ignore_tampered_device_value(app, tmp_path):
     assert AppSettings(tmp_path).device_preference == "auto"
 
 
+def test_main_model_setting_round_trip_and_tampered_value(app, tmp_path):
+    from brainmri.ui.settings import AppSettings
+    s = AppSettings(tmp_path)
+    assert s.main_model == "convnextv2_tiny"                  # the recommended model unless the user changes it
+    s.main_model = "resnet50"
+    assert AppSettings(tmp_path).main_model == "resnet50"
+    with pytest.raises(ValueError):
+        s.main_model = "vgg16"
+    (tmp_path / "settings.ini").write_text("[analysis]\nmain_model=unknown\n", encoding="utf-8")
+    assert AppSettings(tmp_path).main_model == "convnextv2_tiny"
+
+
 # -- background work -----------------------------------------------------------------------------
 def test_task_runner_delivers_results_on_the_gui_thread(app, qtbot):
     from brainmri.ui.workers import TaskRunner
@@ -223,7 +235,7 @@ def window(app, qtbot, tmp_path):
 def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
     from brainmri.core.model_specs import PRIMARY_KEY
     w, c = window
-    assert c.primary_ready and c.evaluation is not None, c.evaluation_error
+    assert c.analysis_ready and c.evaluation is not None, c.evaluation_error
     assert w.current_page() == "new"                       # the application opens directly into New Analysis
 
     # A file that is not an image is rejected with a message, without crashing or enabling Analyze.

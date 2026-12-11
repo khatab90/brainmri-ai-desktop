@@ -29,8 +29,10 @@ def report_file_name(image_name: str, record_id: int | None) -> str:
     return f"BrainMRI_report_{stem}{f'_{record_id}' if record_id else ''}.pdf"
 
 
-# Words that must never reach the ordinary screens (checked by the tests and the smoke run).
-TECHNICAL_TERMS = ("ConvNeXt", "ResNet", "Grad-CAM", "GradCAM", "softmax", "logit", "epoch", "timm", "checkpoint",
+# Words that must never reach the ordinary screens (checked by the tests and the smoke run). The two model names
+# may appear (the user chooses between them); Model Comparison is a presentation screen with standard metric names
+# and is exempt.
+TECHNICAL_TERMS = ("Grad-CAM", "GradCAM", "softmax", "logit", "epoch", "timm", "checkpoint",
                    "safetensors", "SHA-256", "Kaggle", "dataset", "training", "baseline", "McNemar", "ROC", "AUC",
                    "F1", "inference", "neural", "layer", "CUDA", "PyTorch", "torch")
 

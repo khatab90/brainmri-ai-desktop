@@ -10,8 +10,8 @@ thread; results come back through Qt signals.
 
 ```
 ┌────────────────────────── Presentation (brainmri.ui) ──────────────────────────┐
-│ MainWindow · sidebar · pages (New Analysis, Analysis workspace, History,        │
-│ Model Performance, Settings) · About · diagnostics window · worker              │
+│ MainWindow · sidebar · pages (New Analysis, Analysis workspace, History, Model  │
+│ Comparison, Model Performance, Settings) · About · diagnostics · worker         │
 └───────────────▲───────────────────────────────────────────────┬────────────────┘
                 │ Qt signals (results / errors / progress)       │ calls
 ┌───────────────┴──────────── Services (brainmri.services) ──────▼────────────────┐
@@ -211,3 +211,18 @@ contrast adjustments: buttons with white text use the darker teal #127B80 (5.0:1
 secondary text uses #657389 instead of #718096 (4.5:1 instead of 3.8:1 on the page background).
 Alternatives rejected: a "simple / expert" toggle (doubles the UI surface to test); removing the second model
 (it gives a useful agreement signal and the brief keeps the models unchanged).
+
+### ADR-12: Model Comparison screen and optional choice of the main model (0.3.0)
+After reviewing ADR-11 the owner asked for the comparison of both models back (it is suitable for presenting the
+work) and for the choice of model to be optional. Model names are therefore shown again (screens, report, saved
+heatmap images); the remaining technical terms stay off the ordinary screens (`TECHNICAL_TERMS` no longer lists
+the two model names). **Model Comparison** is a navigation destination and is exempt from the glossary check:
+it uses standard metric names (accuracy, F1, ROC-AUC, McNemar). The main model is a persisted setting
+(`analysis/main_model`, default ConvNeXt V2 Tiny, validated against the known keys). Both models still analyse
+every image; `AnalysisResult.main_key` only decides which prediction is the result, which heatmap is computed
+first, what is saved as the record's model (the existing `primary_model` column, so no schema change) and what
+the report and Model Performance show. Switching the main model on an open analysis is instant (no new inference)
+and does not alter saved records. If the chosen model failed to load, the other one is used.
+Alternative rejected: running only the chosen model (would make the second opinion and the comparison
+unavailable, and records without the primary model would break the existing invariant).
+

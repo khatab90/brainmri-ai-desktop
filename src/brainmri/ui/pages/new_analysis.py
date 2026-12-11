@@ -8,8 +8,18 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
+from brainmri.core.model_specs import MODEL_KEYS, MODEL_SPECS, PRIMARY_KEY
 from brainmri.core.preprocessing import MAX_FILE_BYTES, SUPPORTED_EXTENSIONS, LoadedImage
 from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController, OpenedImage
@@ -29,6 +39,10 @@ GUIDANCE = (
     ("shield", "The file is only read. Nothing is uploaded; results stay on this computer."),
     ("alert", "Results support research and education. They are not a diagnosis."),
 )
+
+
+def model_choice_text(key: str) -> str:
+    return MODEL_SPECS[key].display_name + (" (recommended)" if key == PRIMARY_KEY else "")
 
 
 class DropZone(QFrame):
@@ -125,6 +139,16 @@ class NewAnalysisPage(Page):
                                      tooltip="Return to the analysis you are working on")
         self.current_button.clicked.connect(lambda: self.navigate.emit("workspace"))
         self.header_actions.addWidget(self.current_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        # Optional model choice: the chosen model gives the result, the other one the second opinion.
+        self.header_actions.addWidget(label("Model", "secondary", wrap=False), 0, Qt.AlignmentFlag.AlignVCenter)
+        self.model_select = QComboBox()
+        self.model_select.setAccessibleName("Model")
+        self.model_select.setToolTip("The model that gives the result. The other model is shown as the second "
+                                     "opinion. Optional: the recommended model is used unless you change it.")
+        for key in MODEL_KEYS:
+            self.model_select.addItem(model_choice_text(key), key)
+        self.model_select.currentIndexChanged.connect(self._model_chosen)
+        self.header_actions.addWidget(self.model_select, 0, Qt.AlignmentFlag.AlignVCenter)
 
         row = QHBoxLayout()
         row.setSpacing(Space.L)
@@ -207,11 +231,26 @@ class NewAnalysisPage(Page):
         controller.busyChanged.connect(self.update_state)
         controller.resultChanged.connect(self.update_state)
         controller.historyChanged.connect(self.refresh_recent)
+        controller.mainModelChanged.connect(self._sync_model)
+        self._sync_model()
         self.update_state()
         self.refresh_recent()
 
     def on_shown(self) -> None:
         self.update_state()
+
+    # -- model choice ---------------------------------------------------------------------------
+    def _model_chosen(self, index: int) -> None:
+        key = self.model_select.itemData(index)
+        if key:
+            self.c.set_main_model(key)
+
+    def _sync_model(self) -> None:
+        index = self.model_select.findData(self.c.settings.main_model)
+        if index >= 0 and index != self.model_select.currentIndex():
+            self.model_select.blockSignals(True)
+            self.model_select.setCurrentIndex(index)
+            self.model_select.blockSignals(False)
 
     # -- recent analyses ------------------------------------------------------------------------
     def refresh_recent(self) -> None:
@@ -295,8 +334,13 @@ class NewAnalysisPage(Page):
         has_selection = self.image is not None or self.loading_path is not None or self.validation.isVisibleTo(self)
         self.choose_button.setVisible(has_selection)
         self.progress.setVisible(busy and (self.loading_path is not None or self.image is not None))
-        self.analyze_button.setEnabled(self.image is not None and self.c.primary_ready and not busy)
+        self.analyze_button.setEnabled(self.image is not None and self.c.analysis_ready and not busy)
         self.drop.browse.setEnabled(not busy)
         self.choose_button.setEnabled(not busy)
+        self.model_select.setEnabled(not busy)
+        for i in range(self.model_select.count()):
+            key = self.model_select.itemData(i)
+            failed = engine != "starting" and not self.c.model_ready(key)
+            self.model_select.setItemText(i, model_choice_text(key) + ("  (unavailable)" if failed else ""))
         self.drop.setAcceptDrops(not busy)
         self.current_button.setVisible(self.c.result is not None)

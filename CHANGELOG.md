@@ -9,17 +9,24 @@ All notable changes to this project are documented here. The format follows
 - New visual identity: navy sidebar, clinical white surfaces and a teal accent used only for the main action and
   selection; flat icons and a new application icon. Body text, secondary text and buttons have at least 4.5:1
   contrast (WCAG AA).
-- Four destinations instead of nine: **New Analysis** (the start screen), **Analysis History**, **Model
-  Performance** and **Settings**.
+- Five destinations instead of nine: **New Analysis** (the start screen), **Analysis History**, **Model
+  Comparison**, **Model Performance** and **Settings**.
 - New Analysis is a single intake screen: a large drop zone with **Browse Files**, the file check, an always-visible
   **Analyze image** button, the most recent saved analyses and short guidance.
-- One analysis workspace replaces Results, Explainability and Model comparison: the image with an Image / Heatmap /
-  Side by side switch, the result and confidence, scores for all groups, whether an independent second analysis
-  agrees, and the export and save actions.
+- One analysis workspace replaces Results and Explainability: the image with an Image / Heatmap / Side by side
+  switch, the result and confidence, scores for all groups, whether the second model agrees, and the export and
+  save actions.
 - Plain language everywhere the user looks — screens, status messages, tooltips, the PDF report and saved heatmap
-  images: "Heatmap" instead of Grad-CAM, "Confidence", "Second opinion", "groups". Model names, epochs, checksums,
-  datasets and other technical details are no longer shown in the application; developers open them with
-  `Ctrl+Shift+D` (diagnostics window with the full evaluation and model comparison).
+  images: "Heatmap" instead of Grad-CAM, "Confidence", "Second opinion", "groups". Epochs, checksums, datasets,
+  layers and other technical details are no longer shown; developers open them with `Ctrl+Shift+D` (diagnostics
+  window with the full per-model evaluation, training curves and model files).
+- **Model choice (optional):** ConvNeXt V2 Tiny is the recommended main model; the user may choose ResNet-50
+  instead in New Analysis, with **Use as main result** in the workspace or on Model Comparison. Both models
+  always analyse the image; the main one gives the result, the other is the second opinion. The choice is saved
+  with each analysis (the history's existing model field) and named in the report.
+- **Model Comparison** screen for presentations: both models' results for the current image side by side, a
+  score chart, accuracy, average recall, F1 and ROC-AUC on the same 1,042 test images, and the paired McNemar
+  test in one sentence.
 - Model Performance explains the held-out test results in plain terms: overall accuracy with its 95 % range,
   correct results, results by group, where mistakes happened, and what the figures do and do not mean. The figures
   are still recomputed from the stored per-image results and checked at start-up.
@@ -33,7 +40,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - The installer creates a desktop shortcut by default (it can be unticked during installation); the Windows build
   checks that the shortcut is created and removed again on uninstall.
-- Tests that no screen, tooltip, menu or the report mentions model or training details.
+- Tests that no screen (except Model Comparison), tooltip, menu or the report shows training or technical details,
+  and tests of the model choice (switching, saving, reopening, report).
 
 ### Unchanged
 - Models, preprocessing, predictions, heatmap computation, evaluation values and the history database. Saved

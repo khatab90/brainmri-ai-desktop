@@ -13,7 +13,7 @@ from brainmri.core.errors import BrainMRIError, HistoryError
 from brainmri.core.gradcam import GradCamResult, cam_to_original, compute_gradcam, overlay
 from brainmri.core.inference import Prediction, predict
 from brainmri.core.labels import CLASSES
-from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY, USER_LABELS
+from brainmri.core.model_specs import BASELINE_KEY, MODEL_KEYS, MODEL_SPECS, PRIMARY_KEY, other_model
 from brainmri.core.models import ModelRegistry
 from brainmri.core.preprocessing import LoadedImage, from_gray256, load_gray_original, load_image
 from brainmri.core.visualization import gradcam_figure_png, png_bytes, read_png_gray
@@ -27,12 +27,13 @@ INPUT_FILE = "input_256.png"
 @dataclass
 class AnalysisResult:
     image: LoadedImage
-    predictions: dict[str, Prediction]          # by model key; primary always present
+    predictions: dict[str, Prediction]          # by model key; the main model is always present
     created_at: str
     gradcams: dict[tuple[str, int], GradCamResult] = field(default_factory=dict)
     record_id: int | None = None
     gradcam_file: str | None = None
     device_label: str = ""                       # e.g. "CPU (4 threads)", as shown everywhere in the UI
+    main_key: str = PRIMARY_KEY                  # the model whose prediction is the result (user's choice)
 
     @property
     def primary(self) -> Prediction:
@@ -43,9 +44,23 @@ class AnalysisResult:
         return self.predictions.get(BASELINE_KEY)
 
     @property
+    def main(self) -> Prediction:
+        """Prediction of the main model: the result shown, saved and reported."""
+        return self.predictions[self.main_key]
+
+    @property
+    def second_key(self) -> str:
+        return other_model(self.main_key)
+
+    @property
+    def second(self) -> Prediction | None:
+        """Prediction of the other model (the second opinion), if it was available."""
+        return self.predictions.get(self.second_key)
+
+    @property
     def models_agree(self) -> bool | None:
-        b = self.baseline
-        return None if b is None else b.predicted_index == self.primary.predicted_index
+        b = self.second
+        return None if b is None else b.predicted_index == self.main.predicted_index
 
 
 def gradcam_file_name(model_key: str, target: int) -> str:
@@ -83,18 +98,24 @@ class AnalysisService:
     def open_image(self, path: str | Path) -> LoadedImage:
         return load_image(path)
 
-    def analyze(self, image: LoadedImage) -> AnalysisResult:
-        primary = self.registry.get(PRIMARY_KEY, self.device.device)
-        preds = {PRIMARY_KEY: predict(primary, image.gray256)}
-        baseline = self.registry.loaded(BASELINE_KEY, self.device.device)
-        if baseline is not None:
-            preds[BASELINE_KEY] = predict(baseline, image.gray256)
+    def analyze(self, image: LoadedImage, main_key: str = PRIMARY_KEY) -> AnalysisResult:
+        """Run both models (the second one if loaded); ``main_key`` names the model that gives the result."""
+        if main_key not in MODEL_KEYS:
+            raise ValueError(f"unknown model {main_key!r}")
+        main = self.registry.get(main_key, self.device.device)
+        preds = {main_key: predict(main, image.gray256)}
+        second_key = other_model(main_key)
+        second = self.registry.loaded(second_key, self.device.device)
+        if second is not None:
+            preds[second_key] = predict(second, image.gray256)
+        preds = {k: preds[k] for k in MODEL_KEYS if k in preds}      # stored in a fixed order
         result = AnalysisResult(image=image, predictions=preds,
                                 created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-                                device_label=self.device.label)
-        self.gradcam(result, PRIMARY_KEY, preds[PRIMARY_KEY].predicted_index)
-        log.info("Analysed image sha256 %s…: %s %.3f (%.0f ms)", image.file_sha256[:12],
-                 preds[PRIMARY_KEY].predicted_class, preds[PRIMARY_KEY].confidence, preds[PRIMARY_KEY].inference_ms)
+                                device_label=self.device.label, main_key=main_key)
+        p = result.main
+        self.gradcam(result, main_key, p.predicted_index)
+        log.info("Analysed image sha256 %s…: %s %s %.3f (%.0f ms)", image.file_sha256[:12], main_key,
+                 p.predicted_class, p.confidence, p.inference_ms)
         return result
 
     def gradcam(self, result: AnalysisResult, model_key: str, target: int) -> GradCamResult:
@@ -123,7 +144,7 @@ class AnalysisService:
 
     def gradcam_png(self, result: AnalysisResult, cam: GradCamResult) -> bytes:
         gray = result.image.gray256
-        return gradcam_figure_png(gray, overlay(gray, cam.cam), source=USER_LABELS[cam.model_key],
+        return gradcam_figure_png(gray, overlay(gray, cam.cam), source=MODEL_SPECS[cam.model_key].display_name,
                                   predicted=cam.predicted_index, confidence=cam.probabilities[cam.predicted_index],
                                   target=cam.target_index, image_name=result.image.file_name)
 
@@ -131,16 +152,16 @@ class AnalysisService:
     def save(self, result: AnalysisResult, note: str = "") -> int:
         if result.record_id is not None:
             return result.record_id
-        p = result.primary
+        p = result.main
         target = p.predicted_index
-        cam = self.gradcam(result, PRIMARY_KEY, target)
-        cam_name = gradcam_file_name(PRIMARY_KEY, target)
+        cam = self.gradcam(result, result.main_key, target)
+        cam_name = gradcam_file_name(result.main_key, target)
         files = {INPUT_FILE: png_bytes(result.image.gray256), cam_name: png_bytes(self.overlay_on_input(result, cam))}
         img = result.image
         rid = self.history.add(
             created_at=result.created_at, image_name=img.file_name,
             image_path=str(img.path) if img.path else None, image_sha256=img.file_sha256,
-            image_width=img.width, image_height=img.height, primary_model=PRIMARY_KEY,
+            image_width=img.width, image_height=img.height, primary_model=result.main_key,
             predicted_class=p.predicted_class, confidence=p.confidence,
             device=result.device_label or self.device.label,
             inference_ms=p.inference_ms, predictions=[pr.to_dict() for pr in result.predictions.values()],
@@ -168,5 +189,6 @@ class AnalysisService:
                         file_sha256=rec.image_sha256, width=rec.image_width, height=rec.image_height,
                         warnings=tuple(rec.warnings))
         preds = {d["model_key"]: Prediction.from_dict(d) for d in rec.predictions}
+        main_key = rec.primary_model if rec.primary_model in preds else PRIMARY_KEY
         return AnalysisResult(image=image, predictions=preds, created_at=rec.created_at, record_id=rec.id,
-                              gradcam_file=rec.gradcam_file, device_label=rec.device)
+                              gradcam_file=rec.gradcam_file, device_label=rec.device, main_key=main_key)

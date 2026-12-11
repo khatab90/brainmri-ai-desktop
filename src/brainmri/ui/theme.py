@@ -99,9 +99,9 @@ CLASS_COLORS: dict[str, str] = {
     "notumor": "#009E73",
     "pituitary": "#56B4E9",
 }
-MODEL_COLORS: dict[str, str] = {     # developer diagnostics only
+MODEL_COLORS: dict[str, str] = {     # Model Comparison chart and developer diagnostics
     "convnextv2_tiny": "#168C91",
-    "resnet50": "#E69F00",
+    "resnet50": "#123B50",
 }
 GRADCAM_COLORMAP = "jet"          # must match brainmri.core.gradcam.overlay's default
 CONFUSION_COLORMAP = "GnBu"
