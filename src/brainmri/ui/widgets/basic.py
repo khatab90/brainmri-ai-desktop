@@ -324,18 +324,22 @@ class ScrollPanel(QScrollArea):
     """Vertical-only, frameless scroll area for long content inside a page that itself never scrolls.
 
     Add widgets to ``body``; they stack from the top. The panel asks for little height (it scrolls instead),
-    but for the full minimum width of its content, so it never clips horizontally.
+    but for the full minimum width of its content, so it never clips horizontally. With ``fit_content`` it asks
+    for its content's full height instead, so a neighbour with a stretch factor gives up room before it scrolls
+    (call ``updateGeometry()`` after changing the content).
     """
 
     def __init__(self, *, spacing: int = Space.L, margins: tuple[int, int, int, int] = (0, 0, 0, 0),
-                 parent: QWidget | None = None):
+                 fit_content: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
+        self._fit_content = fit_content
         self.setProperty("scrollpanel", True)
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding,
+                           QSizePolicy.Policy.Maximum if fit_content else QSizePolicy.Policy.Expanding)
         inner = QWidget()
         inner.setObjectName("ScrollPanelBody")
         outer = QVBoxLayout(inner)
@@ -355,7 +359,19 @@ class ScrollPanel(QScrollArea):
         return QSize(self.widget().minimumSizeHint().width() + self._scrollbar_width(), 96)
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(self.widget().sizeHint().width() + self._scrollbar_width(), 160)
+        inner = self.widget()
+        height = 160
+        if self._fit_content:                       # full height of the content at the width it will get
+            width = self.viewport().width() if self.isVisible() else inner.sizeHint().width()
+            height = inner.heightForWidth(width) if inner.hasHeightForWidth() else -1
+            if height < 0:
+                height = inner.sizeHint().height()
+        return QSize(inner.sizeHint().width() + self._scrollbar_width(), height)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self._fit_content and event.size().width() != event.oldSize().width():
+            self.updateGeometry()                   # wrapped text: the height it needs depends on the width
 
     def scrolls(self) -> bool:
         return self.verticalScrollBar().maximum() > 0

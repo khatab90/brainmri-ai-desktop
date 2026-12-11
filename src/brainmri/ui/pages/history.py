@@ -166,13 +166,13 @@ class HistoryPage(Page):
         dl.addWidget(self.preview, 1)
         self.detail_result = label("", "card-title")
         dl.addWidget(self.detail_result)
-        info_panel = ScrollPanel(spacing=Space.M)
+        self.info_panel = info_panel = ScrollPanel(spacing=Space.M, fit_content=True)
         self.missing = Banner("", "warning")
         self.missing.hide()
         info_panel.body.addWidget(self.missing)
         self.detail_info = InfoGrid(key_width=96)
         info_panel.body.addWidget(self.detail_info)
-        dl.addWidget(info_panel, 1)
+        dl.addWidget(info_panel)
         self.details_stack.addWidget(detail)
         self.details_card.body.addWidget(self.details_stack, 1)
         row.addWidget(self.details_card, 2)
@@ -269,6 +269,7 @@ class HistoryPage(Page):
             ("Model", MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS
              else rec.primary_model),
             ("Second opinion", _second_opinion(rec))])
+        self.info_panel.updateGeometry()
 
     def selected_ids(self) -> list[int]:
         rows = sorted({i.row() for i in self.table.selectedIndexes()})

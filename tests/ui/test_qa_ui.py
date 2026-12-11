@@ -353,6 +353,11 @@ def test_history_thumbnails_and_missing_original_file(qa_window, qtbot, phantom_
     assert page.details_card.isVisible() and page.details_stack.currentIndex() == 1
     assert not page.missing.isHidden() and "no longer at its saved location" in page.missing.text.text()
     assert page.preview.image() is not None
+    # Regression (Windows CI, 1366 × 768): every detail row and the warning show without the panel scrolling;
+    # the image preview gives up room instead.
+    qtbot.waitUntil(lambda: page.info_panel.height() >= page.info_panel.widget().sizeHint().height(), timeout=5_000)
+    assert not page.info_panel.scrolls()
+    assert page.preview.height() >= 140
     assert c.history.count() == 1                      # nothing was deleted or changed
     page.open_selected()
     qtbot.waitUntil(lambda: w.current_page() == "workspace" and c.result.record_id == rid, timeout=60_000)
