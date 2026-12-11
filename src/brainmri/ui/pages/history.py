@@ -1,14 +1,11 @@
 """Analysis History: searchable list of saved analyses with open, export, delete and data-folder actions."""
 from __future__ import annotations
 
-from html import escape
-
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QIcon
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QSizePolicy,
@@ -27,11 +24,9 @@ from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.format import human_bytes, local_time, pct
 from brainmri.ui.text import report_file_name
-from brainmri.ui.theme import Color, Space
-from brainmri.ui.thumbnails import original_available, record_thumbnail, stored_input
-from brainmri.ui.widgets.basic import Banner, Card, EmptyState, ScrollPanel, button, label, plain_tooltip
-from brainmri.ui.widgets.data import InfoGrid
-from brainmri.ui.widgets.image_view import ImageView
+from brainmri.ui.theme import CLASS_COLORS, Color, Space
+from brainmri.ui.thumbnails import original_available
+from brainmri.ui.widgets.basic import Card, EmptyState, button, label, plain_tooltip
 from brainmri.ui.widgets.layouts import FlowLayout
 from brainmri.ui.widgets.page import Page
 
@@ -43,8 +38,8 @@ def _missing_text(rec: HistoryRecord) -> str:
 
 
 
-def _second_opinion(rec: HistoryRecord) -> str:
-    """Plain agreement line for a saved analysis (from its stored predictions)."""
+def _second_opinion(rec: HistoryRecord) -> tuple[str, str]:
+    """Agreement of a saved analysis (from its stored predictions): a short verdict and a one-line explanation."""
     preds = {}
     for d in rec.predictions:
         try:
@@ -55,16 +50,20 @@ def _second_opinion(rec: HistoryRecord) -> str:
     main_key = rec.primary_model if rec.primary_model in MODEL_KEYS else PRIMARY_KEY
     main, second = preds.get(main_key), preds.get(other_model(main_key))
     if main is None or second is None:
-        return "Not available"
+        return "Not available", "No second opinion was recorded for this analysis."
     verdict = "Agrees" if second.predicted_index == main.predicted_index else "Differs"
     name = MODEL_SPECS[other_model(main_key)].display_name
-    return f"{verdict} ({name}: {display_name(second.predicted_index)}, {pct(second.confidence)})"
+    return verdict, f"{name}: {display_name(second.predicted_index)}, {pct(second.confidence)}"
 
 
-COLUMNS = ("Image", "Date", "File name", "Result", "Original file")
+def _model_name(rec: HistoryRecord) -> str:
+    return MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS else rec.primary_model
+
+
+COLUMNS = ("Date", "File name", "Result", "Confidence", "Model", "Second opinion", "Original file")
+FILE_COLUMN, RESULT_COLUMN, MODEL_COLUMN, ORIGINAL_COLUMN = 1, 2, 4, 6
+WIDE_PAGE = 960     # narrower pages hide the Model column (named in the result tooltip) so file names stay readable
 _ID_ROLE = Qt.ItemDataRole.UserRole
-THUMB = 40
-DETAILS_MIN_PAGE_WIDTH = 1000   # narrower pages hide the details panel so the table keeps readable columns
 
 
 class HistoryPage(Page):
@@ -120,13 +119,9 @@ class HistoryPage(Page):
         tools.body.addWidget(self.summary)
         self.body.addWidget(tools)
 
-        # Table (scrolls internally) and a details panel for the selected analysis.
+        # The saved analyses: a plain table that scrolls internally.
         self.stack = QStackedWidget()
         self.stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        list_page = QWidget()
-        row = QHBoxLayout(list_page)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(Space.L)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
         self.table.setMinimumHeight(180)
@@ -138,45 +133,18 @@ class HistoryPage(Page):
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.table.setWordWrap(False)
         self.table.setShowGrid(False)
-        self.table.setIconSize(QSize(THUMB, THUMB))
+        self.table.setIconSize(QSize(10, 10))             # the result group's colour dot
         self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(THUMB + 10)
+        self.table.verticalHeader().setDefaultSectionSize(40)
         header = self.table.horizontalHeader()
         header.setMinimumSectionSize(48)
-        modes = [QHeaderView.ResizeMode.ResizeToContents, QHeaderView.ResizeMode.ResizeToContents,
-                 QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.ResizeToContents,
-                 QHeaderView.ResizeMode.ResizeToContents]
-        for i, mode in enumerate(modes):
-            header.setSectionResizeMode(i, mode)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for i in range(len(COLUMNS)):
+            header.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i == FILE_COLUMN
+                                        else QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemSelectionChanged.connect(self._selection_changed)
         self.table.doubleClicked.connect(lambda _idx: self.open_selected())
-        row.addWidget(self.table, 3)
-
-        self.details_card = Card("Selected analysis", "", padding=Space.L, spacing=Space.M)
-        self.details_card.setMinimumWidth(300)
-        self.details_stack = QStackedWidget()
-        self.details_hint = label("Select an analysis to see its stored image and details.", "secondary")
-        self.details_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        self.details_stack.addWidget(self.details_hint)
-        detail = QWidget()
-        dl = QVBoxLayout(detail)
-        dl.setContentsMargins(0, 0, 0, 0)
-        dl.setSpacing(Space.M)
-        self.preview = ImageView("Stored image missing", min_height=140, fill=True)
-        dl.addWidget(self.preview, 1)
-        self.detail_result = label("", "card-title")
-        dl.addWidget(self.detail_result)
-        self.info_panel = info_panel = ScrollPanel(spacing=Space.M, fit_content=True)
-        self.missing = Banner("", "warning")
-        self.missing.hide()
-        info_panel.body.addWidget(self.missing)
-        self.detail_info = InfoGrid(key_width=96)
-        info_panel.body.addWidget(self.detail_info)
-        dl.addWidget(info_panel)
-        self.details_stack.addWidget(detail)
-        self.details_card.body.addWidget(self.details_stack, 1)
-        row.addWidget(self.details_card, 2)
-        self.stack.addWidget(list_page)
+        self.stack.addWidget(self.table)
 
         self.empty = EmptyState("history", "No saved analyses",
                                 "Results you save with “Save to history” appear here.", "New analysis")
@@ -199,41 +167,35 @@ class HistoryPage(Page):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self.details_card.setVisible(self.width() >= DETAILS_MIN_PAGE_WIDTH)
+        self.table.setColumnHidden(MODEL_COLUMN, self.width() < WIDE_PAGE)
 
     def refresh(self) -> None:
         h = self.c.history
         records = h.list(search=self.search.text().strip(), predicted_class=self.class_filter.currentData())
         self._records = {rec.id: rec for rec in records}
         selected = set(self.selected_ids())
-        dpr = self.devicePixelRatioF() or 1.0
         self.table.blockSignals(True)
         self.table.clearSelection()
         self.table.setRowCount(len(records))
         for r, rec in enumerate(records):
             available = original_available(rec)
-            result = f"{display_name(rec.predicted_class)} · {pct(rec.confidence)}"
-            cells = ["", local_time(rec.created_at), rec.image_name, result, "Available" if available else "Missing"]
-            for c, text in enumerate(cells):
+            verdict, detail = _second_opinion(rec)
+            cells = [(local_time(rec.created_at), f"Analysis #{rec.id}"),
+                     (rec.image_name, f"#{rec.id} · {rec.image_name}"),
+                     (display_name(rec.predicted_class), f"Result of {_model_name(rec)}"),
+                     (pct(rec.confidence), None),
+                     (_model_name(rec), "The model that gave the result"),
+                     (verdict, detail),
+                     ("Available" if available else "Missing",
+                      f"Found at {rec.image_path}" if available else _missing_text(rec))]
+            for c, (text, tip) in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setData(_ID_ROLE, rec.id)
-                if c == 0:
-                    thumb = record_thumbnail(h, rec, THUMB, dpr)
-                    if thumb is not None:
-                        item.setIcon(QIcon(thumb))
-                        item.setToolTip(f"Analysis #{rec.id}")
-                    else:
-                        item.setText("—")
-                        item.setToolTip("The stored image of this analysis is missing")
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                elif c == 2:
-                    item.setToolTip(plain_tooltip(f"#{rec.id} · {rec.image_name}"))
-                elif c == 4:
+                item.setToolTip(plain_tooltip(tip or text))
+                if c == ORIGINAL_COLUMN:
                     item.setForeground(QColor(Color.SUCCESS if available else Color.WARNING))
-                    item.setToolTip(plain_tooltip(
-                        f"Found at {rec.image_path}" if available else _missing_text(rec)))
-                else:
-                    item.setToolTip(plain_tooltip(text))
+                elif c == RESULT_COLUMN:
+                    item.setIcon(icons.dot_icon(CLASS_COLORS.get(rec.predicted_class, Color.TEXT_MUTED)))
                 self.table.setItem(r, c, item)
             if rec.id in selected:
                 self.table.selectRow(r)
@@ -247,29 +209,7 @@ class HistoryPage(Page):
         self._selection_changed()
 
     def _selection_changed(self) -> None:
-        ids = self.selected_ids()
         self._update_buttons()
-        if len(ids) != 1 or ids[0] not in self._records:
-            self.details_card.set_subtitle(f"{len(ids)} analyses selected" if len(ids) > 1 else "")
-            self.details_stack.setCurrentIndex(0)
-            return
-        rec = self._records[ids[0]]
-        self.details_card.set_subtitle(f"Analysis #{rec.id}")
-        self.details_stack.setCurrentIndex(1)
-        self.preview.set_image(stored_input(self.c.history, rec), "The stored image of this analysis is missing")
-        self.detail_result.setText(f"{display_name(rec.predicted_class)} · {pct(rec.confidence)}")
-        available = original_available(rec)
-        self.missing.setVisible(not available)
-        if not available:
-            self.missing.set_message(escape(_missing_text(rec)), "warning")
-        self.detail_info.set_rows([
-            ("Date", local_time(rec.created_at, seconds=True)), ("File name", rec.image_name),
-            ("Original file", rec.image_path or "Not recorded"), ("Dimensions", f"{rec.image_width} × "
-                                                                               f"{rec.image_height} px"),
-            ("Model", MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS
-             else rec.primary_model),
-            ("Second opinion", _second_opinion(rec))])
-        self.info_panel.updateGeometry()
 
     def selected_ids(self) -> list[int]:
         rows = sorted({i.row() for i in self.table.selectedIndexes()})

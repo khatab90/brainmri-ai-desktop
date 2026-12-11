@@ -1,4 +1,4 @@
-"""Settings: processing device, data and storage, and the about/legal information."""
+"""Settings: processing device, data and storage, and the application version with its About dialog."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
@@ -29,7 +29,6 @@ CPU_NOTE = "Images are analysed on this computer's processor (CPU); a graphics c
 class SettingsPage(Page):
     key = "settings"
     aboutRequested = Signal()  # noqa: N815
-    licencesRequested = Signal()  # noqa: N815
 
     def __init__(self, controller: AppController, parent: QWidget | None = None):
         super().__init__("Settings", "", parent)
@@ -83,16 +82,11 @@ class SettingsPage(Page):
         files.body.addWidget(self.storage)
         panel.body.addWidget(files)
 
-        about = Card(f"About {APP_NAME}", f"Version {__version__} · research and education use only")
-        links = FlowLayout(h_spacing=Space.S, v_spacing=Space.S)
-        self.about_button = button(f"About {APP_NAME}", icon_name="about")
+        about = Card(APP_NAME, f"Version {__version__}")
+        self.about_button = button(f"About {APP_NAME}", icon_name="about",
+                                   tooltip="Intended use, limitations and developer")
         self.about_button.clicked.connect(self.aboutRequested)
-        links.addWidget(self.about_button)
-        self.licence_button = button("Licences", icon_name="shield",
-                                     tooltip="Open the folder with the licence texts")
-        self.licence_button.clicked.connect(self.licencesRequested)
-        links.addWidget(self.licence_button)
-        about.body.addLayout(links)
+        about.add_header_widget(self.about_button)
         panel.body.addWidget(about)
 
         controller.modelsChanged.connect(self._update)

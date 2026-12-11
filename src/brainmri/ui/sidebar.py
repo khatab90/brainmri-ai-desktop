@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from brainmri import APP_NAME, __version__
+from brainmri import APP_NAME
 from brainmri.ui import icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.theme import SIDEBAR_WIDTH, Color, Space
@@ -82,8 +82,6 @@ class Sidebar(QFrame):
         footer.addLayout(row)
         self.detail_label = label("", "side-small")
         footer.addWidget(self.detail_label)
-        footer.addSpacing(Space.S)
-        footer.addWidget(label(f"Version {__version__} · Research use only", "brand-sub", wrap=False))
         lay.addLayout(footer)
 
         controller.modelsChanged.connect(self.refresh)
@@ -103,7 +101,7 @@ class Sidebar(QFrame):
         if state == "limited":
             detail = "Second opinion unavailable"
         elif state == "failed":
-            detail = "See Help > Open log folder"
+            detail = "See Settings > Log file"
         elif c.device is not None:
             detail = f"Processing on {c.device.label}"
         else:

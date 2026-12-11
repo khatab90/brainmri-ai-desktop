@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 PREVIEW_MAX_SIDE = 1024
 DISPLAY_MAX_SIDE = 2048   # originals larger than this are shown downscaled in the heatmap view
 ENGINE_FAILED_TEXT = ("The analysis engine could not be started, so images cannot be analysed. Details were written "
-                      "to the log file (Help > Open log folder).")
+                      "to the log file (Settings > Log file).")
 
 
 class ModelState(StrEnum):

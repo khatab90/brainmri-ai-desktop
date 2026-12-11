@@ -8,7 +8,6 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
@@ -41,17 +40,6 @@ def record_thumbnail(history: HistoryStore, record: HistoryRecord, size: int, dp
     except OSError:
         return None
     return _thumbnail(str(path), mtime, size, max(1.0, dpr))
-
-
-def stored_input(history: HistoryStore, record: HistoryRecord) -> np.ndarray | None:
-    """The stored 256x256 grayscale model input of a saved analysis, or None if it is missing or unreadable."""
-    path = history.input_image_path(record)
-    if path is None:
-        return None
-    try:
-        return read_png_gray(path.read_bytes())
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return None
 
 
 def original_available(record: HistoryRecord) -> bool:

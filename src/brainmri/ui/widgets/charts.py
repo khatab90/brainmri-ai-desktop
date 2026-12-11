@@ -6,12 +6,13 @@ from collections.abc import Sequence
 
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from brainmri.ui.theme import CHART_DPI, CONFUSION_COLORMAP, Color
+from brainmri.ui.theme import CHART_DPI, CONFUSION_COLORS, Color
 
 # A canvas can be drawn once before Qt has laid it out (zero size); the next resize redraws it correctly.
 warnings.filterwarnings("ignore", message="constrained_layout not applied", category=UserWarning)
@@ -64,6 +65,7 @@ class ChartCanvas(FigureCanvasQTAgg):
         self.draw_idle()
 
 
+_CONFUSION_CMAP = LinearSegmentedColormap.from_list("brainmri", CONFUSION_COLORS)
 NARROW_CHART = 460
 """Below this width (px) charts draw their category labels single-line at an angle instead of wrapped."""
 
@@ -116,7 +118,7 @@ def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *
     else:
         data = cm
         vmax = float(cm.max()) if cm.size else 1.0
-    im = ax.imshow(data, cmap=CONFUSION_COLORMAP, vmin=0, vmax=vmax, aspect="equal" if square else "auto")
+    im = ax.imshow(data, cmap=_CONFUSION_CMAP, vmin=0, vmax=vmax, aspect="equal" if square else "auto")
     ax.grid(False)
     for spine in ax.spines.values():
         spine.set_visible(False)

@@ -35,16 +35,17 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
 - **Model choice (optional)** — ConvNeXt V2 Tiny is the recommended main model. ResNet-50 can be chosen instead
   in New Analysis (Model), or with **Use as main result** / **Use as main model**; both models always analyse
   the image, and the choice is saved with each analysis.
-- **Model Comparison** — both models side by side: their results for the current image, a score chart, accuracy,
-  average recall, F1 and ROC-AUC on the same test images, and the paired McNemar test.
-- **Analysis History** — saved analyses in a local SQLite database with thumbnails, search, result filter, PDF
-  export and deletion; original images that were moved or deleted are reported as missing.
+- **Model Comparison** — both models side by side on the current image: each model's result and confidence,
+  which one gives the main result, whether they agree, and both models' scores for every group.
+- **Analysis History** — saved analyses in a local SQLite database, shown as a plain table (date, file name,
+  result, confidence, model, second opinion, original file) with search, result filter, PDF export and deletion;
+  original images that were moved or deleted are reported as missing.
 - **Model Performance** — how the analysis performed on the 1,042 held-out test images, in plain language:
   overall accuracy with its 95 % range, results by group and where mistakes happened, plus what the figures do
   not show. All values are recomputed from the stored per-image results at start-up and checked against the
   saved evaluation.
 - **Settings** — where images are processed (the CPU / graphics card choice appears only when an NVIDIA card
-  can be used) and the data and log locations. **Help** has About and the licences.
+  can be used), the data and log locations, and the application version with **About**.
 - **PDF report** — result, scores, second-opinion agreement, image and heatmap, overall performance and the
   disclaimer.
 - The screens use plain language and do not show training details. Developers open the full technical evaluation
@@ -82,7 +83,8 @@ channels and ImageNet-normalized — identical to training. Inference runs in FP
 4. Review the result, the heatmap and the second opinion; **Save to history** or **Export report** as PDF.
 
 Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export report,
-`Ctrl+1` … `Ctrl+5` switch screens, `Ctrl+Shift+D` developer diagnostics.
+`Ctrl+1` … `Ctrl+5` switch screens, `F1` About, `Ctrl+Q` quit, `Ctrl+Shift+D` developer diagnostics.
+There is no menu bar: every command is also a button on its screen.
 
 ### Data stored on your computer
 

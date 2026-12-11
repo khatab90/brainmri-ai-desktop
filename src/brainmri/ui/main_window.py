@@ -1,15 +1,18 @@
-"""Main window: sidebar navigation, stacked pages, menus/shortcuts, status bar and clean shutdown."""
+"""Main window: sidebar navigation, stacked pages, keyboard shortcuts, status bar and clean shutdown.
+
+There is no menu bar: every command is a button on its screen, and the shortcuts below work everywhere.
+"""
 from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QProgressBar, QStackedWidget, QWidget
 
 from brainmri import APP_NAME
 from brainmri.ui import dialogs, icons
-from brainmri.ui.about import AboutDialog, open_licences
+from brainmri.ui.about import AboutDialog
 from brainmri.ui.controller import AppController
 from brainmri.ui.diagnostics import DiagnosticsDialog
 from brainmri.ui.pages.comparison import ComparisonPage
@@ -42,7 +45,7 @@ class MainWindow(QMainWindow):
     def __init__(self, controller: AppController, restore_geometry: bool = True):
         super().__init__()
         self.c = controller
-        self.setWindowTitle(f"{APP_NAME} — research use only")
+        self.setWindowTitle(APP_NAME)
         self._about: AboutDialog | None = None
         self._diagnostics: DiagnosticsDialog | None = None
         self.setWindowIcon(icons.app_icon())
@@ -67,10 +70,9 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page)
 
         self._build_status_bar()
-        self._build_menus()
+        self._build_shortcuts()
         settings_page = self.pages["settings"]
         settings_page.aboutRequested.connect(self.show_about)
-        settings_page.licencesRequested.connect(self.show_licences)
         controller.analysisFinished.connect(lambda: self.navigate("workspace"))
         controller.recordOpened.connect(self.navigate)
         controller.errorOccurred.connect(self.show_error)
@@ -99,44 +101,25 @@ class MainWindow(QMainWindow):
         self.busy_bar.hide()
         bar.addPermanentWidget(self.busy_bar)
 
-    def _build_menus(self) -> None:
-        mb = self.menuBar()
-        file_menu = mb.addMenu("&File")
-        self.act_open = self._action(file_menu, "&Open image…", QKeySequence.StandardKey.Open, self._open_image)
-        self.act_analyze = self._action(file_menu, "&Analyze", QKeySequence("Ctrl+Return"),
-                                        lambda: self.pages["new"].analyze())
-        self.act_save = self._action(file_menu, "&Save to history", QKeySequence.StandardKey.Save,
-                                     self.c.save_current)
-        self.act_pdf = self._action(file_menu, "&Export report…", QKeySequence("Ctrl+E"),
+    def _build_shortcuts(self) -> None:
+        self.act_open = self._action("Open image…", QKeySequence.StandardKey.Open, self._open_image)
+        self.act_analyze = self._action("Analyze", QKeySequence("Ctrl+Return"), lambda: self.pages["new"].analyze())
+        self.act_save = self._action("Save to history", QKeySequence.StandardKey.Save, self.c.save_current)
+        self.act_pdf = self._action("Export report…", QKeySequence("Ctrl+E"),
                                     lambda: self.pages["workspace"].export_pdf())
-        file_menu.addSeparator()
-        self._action(file_menu, "Open &data folder", None, lambda: self.pages["history"].open_folder())
-        file_menu.addSeparator()
-        self._action(file_menu, "&Quit", QKeySequence.StandardKey.Quit, self.close)
-        view_menu = mb.addMenu("&View")
+        self._action("Quit", QKeySequence.StandardKey.Quit, self.close)
         for i, (key, text, _icon) in enumerate(NAV_ITEMS, start=1):
-            self._action(view_menu, text, QKeySequence(f"Ctrl+{i}"), lambda _=False, k=key: self.navigate(k))
-        help_menu = mb.addMenu("&Help")
-        if self.c.log_file:
-            self._action(help_menu, "Open &log folder", None,
-                         lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.c.log_file.parent))))
-        self._action(help_menu, "&Licences", None, self.show_licences)
-        help_menu.addSeparator()
-        self._action(help_menu, f"&About {APP_NAME}", QKeySequence.StandardKey.HelpContents, self.show_about)
-        # Developer diagnostics: a window-wide shortcut, deliberately not listed in any menu.
-        diag = QAction("Developer diagnostics", self)
-        diag.setShortcut(QKeySequence("Ctrl+Shift+D"))
-        diag.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
-        diag.triggered.connect(self.show_diagnostics)
-        self.addAction(diag)
-        self.act_diagnostics = diag
+            self._action(text, QKeySequence(f"Ctrl+{i}"), lambda _=False, k=key: self.navigate(k))
+        self._action(f"About {APP_NAME}", QKeySequence.StandardKey.HelpContents, self.show_about)
+        self.act_diagnostics = self._action("Developer diagnostics", QKeySequence("Ctrl+Shift+D"),
+                                            self.show_diagnostics)
 
-    def _action(self, menu, text: str, shortcut, slot) -> QAction:
+    def _action(self, text: str, shortcut, slot) -> QAction:
         act = QAction(text, self)
-        if shortcut is not None:
-            act.setShortcut(shortcut)
+        act.setShortcut(shortcut)
+        act.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
         act.triggered.connect(slot)
-        menu.addAction(act)
+        self.addAction(act)
         return act
 
     def _open_image(self) -> None:
@@ -172,11 +155,6 @@ class MainWindow(QMainWindow):
         self._about.show()
         self._about.raise_()
         return self._about
-
-    def show_licences(self) -> None:
-        if not open_licences(self):
-            self.c.errorOccurred.emit("Licences", "The licence folder could not be opened. The licence texts are "
-                                      "in the 'licenses' folder of the installation.")
 
     def show_diagnostics(self) -> DiagnosticsDialog:
         if self._diagnostics is None:

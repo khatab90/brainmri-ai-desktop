@@ -24,24 +24,33 @@ All notable changes to this project are documented here. The format follows
   instead in New Analysis, with **Use as main result** in the workspace or on Model Comparison. Both models
   always analyse the image; the main one gives the result, the other is the second opinion. The choice is saved
   with each analysis (the history's existing model field) and named in the report.
-- **Model Comparison** screen for presentations: both models' results for the current image side by side, a
-  score chart, accuracy, average recall, F1 and ROC-AUC on the same 1,042 test images, and the paired McNemar
-  test in one sentence.
+- **Model Comparison** screen for presentations: both models' results for the current image side by side, which
+  one gives the main result, whether they agree, and both models' scores for every group in one chart. Test-set
+  figures are not repeated there; they stay on Model Performance.
+- **Analysis History** is a plain table — date, file name, result, confidence, model, second opinion and whether
+  the original file is still there — without thumbnails or an image preview.
 - Model Performance explains the held-out test results in plain terms: overall accuracy with its 95 % range,
   correct results, results by group, where mistakes happened, and what the figures do and do not mean. The figures
   are still recomputed from the stored per-image results and checked at start-up.
 - The PDF report contains the result, scores, second-opinion agreement, the image and heatmap, overall performance
   (labelled as not being about the analysed image) and the disclaimer.
-- Settings reduced to processing, data and log locations; **About** and the licences moved to the Help menu
-  (also reachable from Settings). The processor / graphics card choice appears only when an NVIDIA graphics card
-  can actually be used; the Windows installer build always analyses on the CPU and says so in plain words.
+- No menu bar: every command is a button on its screen, and the keyboard shortcuts still work everywhere.
+- The result screen no longer shows a "Not a diagnosis" banner. The intended use and limitations are in About,
+  the PDF report keeps its disclaimer and New Analysis keeps a one-line note.
+- Settings reduced to processing, data and log locations and the application version with **About**; the version
+  is no longer shown in the sidebar or on the start-up screen. Licence texts are no longer shown in the
+  application: they ship in the installation's `licenses` folder and in the repository. The processor / graphics
+  card choice appears only when an NVIDIA graphics card can actually be used; the Windows installer build always
+  analyses on the CPU and says so in plain words.
+- Status chips (for example "Agrees", "Main result") have their coloured background again, and the "Where mistakes
+  happened" chart uses the application's teal and navy colours.
 - Every primary screen fits 1366 × 768 without scrolling; checked from 1024 × 680 to 1920 × 1080.
 
 ### Added
 - The installer creates a desktop shortcut by default (it can be unticked during installation); the Windows build
   checks that the shortcut is created and removed again on uninstall.
-- Tests that no screen (except Model Comparison), tooltip, menu or the report shows training or technical details,
-  and tests of the model choice (switching, saving, reopening, report).
+- Tests that no screen, tooltip, shortcut or the report shows training or technical details, and tests of the
+  model choice (switching, saving, reopening, report).
 
 ### Unchanged
 - Models, preprocessing, predictions, heatmap computation, evaluation values and the history database. Saved

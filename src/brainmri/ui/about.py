@@ -1,20 +1,18 @@
-"""About dialog (Help menu and Settings): version, intended use, limitations, developer and licences.
+"""About dialog (Settings, F1): version, intended use, limitations and developer.
 
-Written for end users: no model architecture names, training details or file hashes. The licence texts,
-including the attribution the model licence requires, are shipped in the ``licenses`` folder this dialog opens.
+Written for end users: no model architecture names, training details or file hashes. The licence texts are not
+shown in the application; they ship in the ``licenses`` folder of the installation and in the source repository.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from brainmri import APP_NAME, DEVELOPER, __version__
-from brainmri.paths import licenses_dir
 from brainmri.ui import icons
 from brainmri.ui.text import INTENDED_USE
 from brainmri.ui.theme import Space
-from brainmri.ui.widgets.basic import Banner, ScrollPanel, button, divider, label
+from brainmri.ui.widgets.basic import ScrollPanel, divider, label
 from brainmri.ui.widgets.data import InfoGrid
 
 LIMITATIONS = (
@@ -29,22 +27,12 @@ LIMITATIONS = (
     "<li>Heatmaps show which regions influenced a result. They do not outline tumors and do not prove that a "
     "result is correct.</li></ul>")
 
-LICENCES = (("Application", "MIT License"),
-            ("Analysis model files", "CC BY-NC 4.0 — non-commercial use only"),
-            ("Third-party components", "Their own licences, listed in the licence folder"))
-
-
-def open_licences(parent: QWidget | None = None) -> bool:
-    folder = licenses_dir()
-    return folder is not None and QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
-
-
 class AboutDialog(QDialog):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle(f"About {APP_NAME}")
         self.setMinimumSize(QSize(520, 420))
-        self.resize(720, 720)
+        self.resize(680, 600)
         root = QVBoxLayout(self)
         root.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.L)
         root.setSpacing(Space.L)
@@ -64,23 +52,12 @@ class AboutDialog(QDialog):
 
         panel = ScrollPanel(spacing=Space.M)
         b = panel.body
-        b.addWidget(Banner("<b>Research and education use only.</b> Not a medical device and not a diagnosis.",
-                           "warning"))
         b.addWidget(label("Intended use", "card-title"))
         b.addWidget(label(INTENDED_USE, "body"))
         b.addWidget(label("Important limitations", "card-title"))
         b.addWidget(label(LIMITATIONS, "body", rich=True))
         b.addWidget(divider())
-        b.addWidget(InfoGrid([("Developer", DEVELOPER)], key_width=170))
-        b.addWidget(label("Licences", "card-title"))
-        b.addWidget(InfoGrid(LICENCES, key_width=170))
-        self.licence_button = button("Open licence files", icon_name="external")
-        self.licence_button.setEnabled(licenses_dir() is not None)
-        self.licence_button.clicked.connect(lambda: open_licences(self))
-        row = QHBoxLayout()
-        row.addWidget(self.licence_button)
-        row.addStretch(1)
-        b.addLayout(row)
+        b.addWidget(InfoGrid([("Developer", DEVELOPER)], key_width=120))
         root.addWidget(panel, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

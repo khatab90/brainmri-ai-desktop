@@ -1,4 +1,4 @@
-"""Developer diagnostics window (hidden shortcut Ctrl+Shift+D; not in any menu).
+"""Developer diagnostics window (hidden shortcut Ctrl+Shift+D; not shown on any screen).
 
 Everything the ordinary screens deliberately leave out lives here: model architectures and roles, checkpoint
 hashes, training summaries, dataset provenance, the full evaluation of both models and their comparison.

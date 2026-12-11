@@ -226,3 +226,19 @@ and does not alter saved records. If the chosen model failed to load, the other 
 Alternative rejected: running only the chosen model (would make the second opinion and the comparison
 unavailable, and records without the primary model would break the existing invariant).
 
+### ADR-13: Final interface polish requested by the owner (0.3.0)
+The owner reviewed the screens and asked for a quieter window: no underlined menu titles, no test-set figures on
+Model Comparison ("what would a user do with training information"), a plain history without images, the version
+only in Settings, no "Not a diagnosis" banner and no licences in the application (it is an academic project).
+Decisions: the menu bar is removed rather than restyled — every command already had a button on its screen, so
+the menu only duplicated them; the shortcuts (`Ctrl+O`, `Ctrl+Enter`, `Ctrl+S`, `Ctrl+E`, `Ctrl+1`…`Ctrl+5`,
+`F1`, `Ctrl+Q`, `Ctrl+Shift+D`) are window actions. Model Comparison shows only the current image (results,
+agreement, score chart); test-set metrics stay on Model Performance and the full comparison, McNemar included,
+in the diagnostics window, so the screen is no longer exempt from the technical-terms check (this supersedes the
+exemption in ADR-12). History is a plain table; the Model column hides on narrow windows (the model is then named
+in the result's tooltip). The result screen drops its banner; the limitations remain in About, the PDF report keeps
+its disclaimer (it leaves the application) and New Analysis keeps a one-line note. Licence texts are not shown in
+the application but still ship in the `licenses` folder of every build and in the repository, because the
+third-party licences (for example Qt's LGPL) and the CC BY-NC 4.0 attribution of the model files require them to
+accompany the software. Status chips had lost their background to the more specific `QFrame[card] QLabel` rule;
+their selectors are now as specific and come later. The confusion-matrix colours follow the palette.

@@ -334,31 +334,30 @@ def test_pages_fit_the_window_without_page_scrolling(qa_window, qtbot, phantom_f
     assert problems == []
 
 
-def test_history_thumbnails_and_missing_original_file(qa_window, qtbot, phantom_file):
-    """The table shows a thumbnail from the stored model input; a moved or deleted original is reported as
+def test_history_is_a_plain_table_and_reports_a_missing_original_file(qa_window, qtbot, phantom_file):
+    """The history lists analyses as plain text rows (no images); a moved or deleted original is reported as
     Missing with an explanation, and the analysis can still be opened."""
+    from brainmri.ui.pages.history import COLUMNS, ORIGINAL_COLUMN, RESULT_COLUMN
     w, c, _errors = qa_window
     rid = _analyse_and_save(qtbot, w, c, phantom_file)
     page = w.pages["history"]
     w.resize(1366, 768)
     w.navigate("history")
     qtbot.waitUntil(lambda: page.table.rowCount() == 1, timeout=10_000)
-    assert not page.table.item(0, 0).icon().isNull()
-    assert page.table.item(0, 4).text() == "Available"
+    rec = c.history.get(rid)
+    texts = [page.table.item(0, i).text() for i in range(len(COLUMNS))]
+    assert texts[1] == phantom_file.name and texts[2] == display_name(rec.predicted_class)
+    assert texts[4] == "ConvNeXt V2 Tiny" and texts[5] in ("Agrees", "Differs")
+    # No thumbnails: only the result carries its group's small colour dot.
+    assert [i for i in range(len(COLUMNS)) if not page.table.item(0, i).icon().isNull()] == [RESULT_COLUMN]
+    assert page.table.iconSize().height() <= 12
+    assert page.table.item(0, ORIGINAL_COLUMN).text() == "Available"
     phantom_file.unlink()                              # the user moved or deleted the original image
     page.refresh()
-    assert page.table.item(0, 4).text() == "Missing"
-    assert not page.table.item(0, 0).icon().isNull()   # the stored input image still provides the thumbnail
-    assert page.select_record(rid)
-    assert page.details_card.isVisible() and page.details_stack.currentIndex() == 1
-    assert not page.missing.isHidden() and "no longer at its saved location" in page.missing.text.text()
-    assert page.preview.image() is not None
-    # Regression (Windows CI, 1366 × 768): every detail row and the warning show without the panel scrolling;
-    # the image preview gives up room instead.
-    qtbot.waitUntil(lambda: page.info_panel.height() >= page.info_panel.widget().sizeHint().height(), timeout=5_000)
-    assert not page.info_panel.scrolls()
-    assert page.preview.height() >= 140
+    item = page.table.item(0, ORIGINAL_COLUMN)
+    assert item.text() == "Missing" and "no longer at its saved location" in item.toolTip()
     assert c.history.count() == 1                      # nothing was deleted or changed
+    assert page.select_record(rid)
     page.open_selected()
     qtbot.waitUntil(lambda: w.current_page() == "workspace" and c.result.record_id == rid, timeout=60_000)
 
@@ -403,10 +402,10 @@ def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_fil
             if mode:
                 page.image_mode.set_current(mode)
                 qtbot.wait(150)
-            if key != "comparison":        # presentation screen: standard metric names are expected there
-                found += [f"{key}/{mode}: {t}" for t in find_technical_terms(w)]
-    menu_texts = [a.text() for m in w.menuBar().actions() for a in m.menu().actions()]
-    found += [f"menu: {t}" for t in menu_texts if has_technical_term(t)]
+            found += [f"{key}/{mode}: {t}" for t in find_technical_terms(w)]
+    assert w.menuBar().actions() == []                 # no menu bar: commands are buttons and shortcuts
+    found += [f"shortcut: {a.text()}" for a in w.actions()
+              if a is not w.act_diagnostics and has_technical_term(a.text())]
     about = w.show_about()
     found += [f"about: {t}" for t in find_technical_terms(about)]
     about.close()
@@ -476,8 +475,9 @@ def test_model_choice_and_comparison_screen(qa_window, qtbot, phantom_file):
     assert cards["resnet50"].role.isVisible() and not cards["resnet50"].use_button.isVisible()
     assert cards["convnextv2_tiny"].use_button.isVisible()
     assert cards["convnextv2_tiny"].result.text() == display_name(r.predictions["convnextv2_tiny"].predicted_index)
-    assert comp.table.cell_text(0, 0) == "Accuracy" and comp.table.cell_text(0, 1).endswith("%")
-    assert "McNemar" in comp.verdict.text()
+    agree = r.models_agree
+    assert comp.agree_pill.isVisible() and comp.agree_pill.text() == ("Models agree" if agree else "Models differ")
+    assert not hasattr(comp, "table") and not hasattr(comp, "verdict")      # no test-set figures on this screen
     qtbot.waitUntil(cards["convnextv2_tiny"].use_button.isEnabled, timeout=60_000)
     cards["convnextv2_tiny"].use_button.click()
     assert c.settings.main_model == "convnextv2_tiny" and r.main_key == "convnextv2_tiny"

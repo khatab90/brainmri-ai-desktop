@@ -104,7 +104,7 @@ MODEL_COLORS: dict[str, str] = {     # Model Comparison chart and developer diag
     "resnet50": "#123B50",
 }
 GRADCAM_COLORMAP = "jet"          # must match brainmri.core.gradcam.overlay's default
-CONFUSION_COLORMAP = "GnBu"
+CONFUSION_COLORS = ("#F4F8FA", "#BFE3E2", "#168C91", "#123B50")   # clinical white → teal → navy
 
 _font_family: str | None = None
 
@@ -211,14 +211,16 @@ QFrame[row="true"] { background: $SURFACE; border: 1px solid $BORDER; border-rad
 QFrame[row="true"]:hover { background: $PRIMARY_SOFT; border-color: $PRIMARY_BORDER; }
 QFrame[row="true"] QLabel { background: transparent; }
 
-/* ---- pills ---- */
-QLabel[pill="success"], QLabel[pill="warning"], QLabel[pill="danger"], QLabel[pill="info"],
-QLabel[pill="neutral"] { border-radius: ${RS}px; padding: 2px 10px; font-size: ${CAPTION}px; font-weight: 600; }
-QLabel[pill="success"] { background: $SUCCESS_SOFT; color: $SUCCESS; }
-QLabel[pill="warning"] { background: $WARNING_SOFT; color: $WARNING; }
-QLabel[pill="danger"] { background: $DANGER_SOFT; color: $DANGER; }
-QLabel[pill="info"] { background: $PRIMARY_SOFT; color: $PRIMARY_TEXT; }
-QLabel[pill="neutral"] { background: $HEADER_ROW; color: $TEXT_SECONDARY; }
+/* ---- pills (as specific as "QFrame[card] QLabel", and later, so their background wins) ---- */
+QWidget QLabel[pill="success"], QWidget QLabel[pill="warning"], QWidget QLabel[pill="danger"],
+QWidget QLabel[pill="info"], QWidget QLabel[pill="neutral"] {
+    border-radius: ${RS}px; padding: 2px 10px; font-size: ${CAPTION}px; font-weight: 600;
+}
+QWidget QLabel[pill="success"] { background: $SUCCESS_SOFT; color: $SUCCESS; }
+QWidget QLabel[pill="warning"] { background: $WARNING_SOFT; color: $WARNING; }
+QWidget QLabel[pill="danger"] { background: $DANGER_SOFT; color: $DANGER; }
+QWidget QLabel[pill="info"] { background: $PRIMARY_SOFT; color: $PRIMARY_TEXT; }
+QWidget QLabel[pill="neutral"] { background: $HEADER_ROW; color: $TEXT_SECONDARY; }
 
 /* ---- data table (label grid) ---- */
 QLabel[cell="th"] { background: $HEADER_ROW; color: $TEXT_SECONDARY; font-size: ${CAPTION}px; font-weight: 600;

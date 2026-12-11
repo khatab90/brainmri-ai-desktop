@@ -147,7 +147,6 @@ class SmokeDriver:
     KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "save_button", "pdf_button"),
                    "history": ("open_button", "delete_all_button"), "settings": ("about_button",)}
     SCREENS = ("new", "workspace", "history", "comparison", "performance", "settings")
-    EXPERT_SCREENS = ("comparison",)     # standard metric names are expected there (see ui.text)
 
     def _inside_window(self, widget) -> bool:
         if not widget.isVisible():
@@ -195,7 +194,7 @@ class SmokeDriver:
                          if p.isVisible() and p.scrolls()]
                 if inner:
                     panels[name] = inner
-                found = [] if key in self.EXPERT_SCREENS else find_technical_terms(page)
+                found = find_technical_terms(page)
                 if found:
                     terms[name] = found
                 self._shot(folder, f"{i:02d}_{name}")

@@ -79,7 +79,7 @@ def _splash_pixmap() -> QPixmap:
     font.setWeight(QFont.Weight.Normal)
     p.setFont(font)
     p.setPen(QColor(theme.Color.SIDEBAR_TEXT))
-    p.drawText(QRectF(160, 122, 280, 24), int(Qt.AlignmentFlag.AlignLeft), f"Version {__version__} · research use only")
+    p.drawText(QRectF(160, 122, 280, 24), int(Qt.AlignmentFlag.AlignLeft), "Brain MRI analysis")
     p.end()
     return pm
 

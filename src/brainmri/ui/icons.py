@@ -8,7 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 _PATHS: dict[str, str] = {
@@ -119,3 +119,21 @@ def app_icon() -> QIcon:
     for size in (16, 24, 32, 48, 64, 128, 256):
         ic.addPixmap(render_svg(APP_ICON_SVG, size))
     return ic
+
+
+@lru_cache(maxsize=32)
+def dot_icon(color: str, size: int = 10) -> QIcon:
+    """A filled circle, e.g. the colour of a result group in a table cell."""
+    ico = QIcon()
+    for dpr in (1.0, 2.0):
+        pm = QPixmap(round(size * dpr), round(size * dpr))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(color))
+        p.drawEllipse(QRectF(0.5, 0.5, size - 1, size - 1))
+        p.end()
+        ico.addPixmap(pm)
+    return ico

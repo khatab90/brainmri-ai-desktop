@@ -8,11 +8,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-DISCLAIMER_SHORT = ("Research and education use only. Not a medical device and not a diagnosis; results must not "
-                    "be used for clinical decisions.")
-DISCLAIMER = ("This result is produced automatically for research and education. It is not a diagnosis and is not "
-              "reviewed by a clinician. The analysis can be wrong, particularly for images from other scanners or "
-              "protocols, and for images that are not brain MRI slices, which it cannot detect.")
 CONFIDENCE_NOTE = ("Confidence shows how strongly the analysis favours this result over the other three. It is not "
                    "the probability that the result is correct.")
 HEATMAP_NOTE = ("Warmer colours mark the image regions that most influenced the result. The heatmap does not outline "
@@ -30,8 +25,7 @@ def report_file_name(image_name: str, record_id: int | None) -> str:
 
 
 # Words that must never reach the ordinary screens (checked by the tests and the smoke run). The two model names
-# may appear (the user chooses between them); Model Comparison is a presentation screen with standard metric names
-# and is exempt.
+# may appear (the user chooses between them).
 TECHNICAL_TERMS = ("Grad-CAM", "GradCAM", "softmax", "logit", "epoch", "timm", "checkpoint",
                    "safetensors", "SHA-256", "Kaggle", "dataset", "training", "baseline", "McNemar", "ROC", "AUC",
                    "F1", "inference", "neural", "layer", "CUDA", "PyTorch", "torch")

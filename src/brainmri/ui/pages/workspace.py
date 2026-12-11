@@ -19,7 +19,6 @@ from brainmri.ui.controller import AppController, CamView, OriginalImage
 from brainmri.ui.format import human_bytes, local_time, pct
 from brainmri.ui.text import (
     CONFIDENCE_NOTE,
-    DISCLAIMER,
     HEATMAP_NOTE,
     SECOND_OPINION_NOTE,
     report_file_name,
@@ -190,9 +189,6 @@ class WorkspacePage(Page):
         self.confidence = label("", "subtitle")
         self.confidence.setToolTip(plain_tooltip(CONFIDENCE_NOTE))
         hero.body.addWidget(self.confidence)
-        hero.body.addSpacing(Space.S)
-        hero.body.addWidget(Banner("<b>Not a diagnosis.</b> Must be reviewed by a qualified professional.",
-                                   "warning"))
         panel.body.addWidget(hero)
 
         scores = Card("Scores for all groups", padding=Space.L, spacing=Space.S)
@@ -230,10 +226,9 @@ class WorkspacePage(Page):
         panel.body.addWidget(self.warnings)
 
         details = Card(padding=Space.M, spacing=Space.S)
-        self.details = CollapsibleSection("Case details and limitations")
+        self.details = CollapsibleSection("Case details")
         self.case_info = InfoGrid(key_width=110)
         self.details.body.addWidget(self.case_info)
-        self.details.body.addWidget(label(DISCLAIMER, "muted"))
         details.body.addWidget(self.details)
         panel.body.addWidget(details)
         return panel
