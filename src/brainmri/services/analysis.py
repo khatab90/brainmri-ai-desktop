@@ -12,8 +12,8 @@ from brainmri.core.device import DeviceInfo
 from brainmri.core.errors import BrainMRIError, HistoryError
 from brainmri.core.gradcam import GradCamResult, cam_to_original, compute_gradcam, overlay
 from brainmri.core.inference import Prediction, predict
-from brainmri.core.labels import CLASSES, display_name
-from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
+from brainmri.core.labels import CLASSES
+from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY, USER_LABELS
 from brainmri.core.models import ModelRegistry
 from brainmri.core.preprocessing import LoadedImage, from_gray256, load_gray_original, load_image
 from brainmri.core.visualization import gradcam_figure_png, png_bytes, read_png_gray
@@ -59,12 +59,10 @@ class AnalysisService:
         self.device = device
 
     # -- models -------------------------------------------------------------------------------
-    def load_models(self, progress=None) -> dict[str, str | None]:
+    def load_models(self) -> dict[str, str | None]:
         """Load both models (cached). Returns {key: error message or None}."""
         errors: dict[str, str | None] = {}
-        for i, key in enumerate((PRIMARY_KEY, BASELINE_KEY)):
-            if progress:
-                progress(i, f"Loading {MODEL_SPECS[key].display_name}…")
+        for key in (PRIMARY_KEY, BASELINE_KEY):
             try:
                 model = self.registry.get(key, self.device.device)
                 predict(model, _WARM_UP_INPUT)   # first forward pass is slow (allocations, kernel selection)
@@ -74,10 +72,8 @@ class AnalysisService:
                 errors[key] = str(e)
             except Exception:  # noqa: BLE001 - reported per model, the other may still work
                 log.exception("Model %s failed to load", key)
-                errors[key] = (f"{MODEL_SPECS[key].display_name} could not be loaded because of an unexpected "
-                               "error; details were written to the log file.")
-        if progress:
-            progress(2, "Models ready")
+                errors[key] = ("An unexpected error occurred while preparing the analysis engine; details "
+                               "were written to the log file.")
         return errors
 
     def model_available(self, key: str) -> bool:
@@ -127,7 +123,7 @@ class AnalysisService:
 
     def gradcam_png(self, result: AnalysisResult, cam: GradCamResult) -> bytes:
         gray = result.image.gray256
-        return gradcam_figure_png(gray, overlay(gray, cam.cam), model_name=MODEL_SPECS[cam.model_key].display_name,
+        return gradcam_figure_png(gray, overlay(gray, cam.cam), source=USER_LABELS[cam.model_key],
                                   predicted=cam.predicted_index, confidence=cam.probabilities[cam.predicted_index],
                                   target=cam.target_index, image_name=result.image.file_name)
 
@@ -174,8 +170,3 @@ class AnalysisService:
         preds = {d["model_key"]: Prediction.from_dict(d) for d in rec.predictions}
         return AnalysisResult(image=image, predictions=preds, created_at=rec.created_at, record_id=rec.id,
                               gradcam_file=rec.gradcam_file, device_label=rec.device)
-
-    def summary_text(self, result: AnalysisResult) -> str:
-        p = result.primary
-        return (f"{display_name(p.predicted_index)} ({p.confidence:.1%}) — {MODEL_SPECS[p.model_key].display_name}, "
-                f"{p.inference_ms:.0f} ms on {p.device}")

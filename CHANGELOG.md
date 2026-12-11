@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-11
+
+### Changed
+- New visual identity: navy sidebar, clinical white surfaces and a teal accent used only for the main action and
+  selection; flat icons and a new application icon. Body text, secondary text and buttons have at least 4.5:1
+  contrast (WCAG AA).
+- Four destinations instead of nine: **New Analysis** (the start screen), **Analysis History**, **Model
+  Performance** and **Settings**.
+- New Analysis is a single intake screen: a large drop zone with **Browse Files**, the file check, an always-visible
+  **Analyze image** button, the most recent saved analyses and short guidance.
+- One analysis workspace replaces Results, Explainability and Model comparison: the image with an Image / Heatmap /
+  Side by side switch, the result and confidence, scores for all groups, whether an independent second analysis
+  agrees, and the export and save actions.
+- Plain language everywhere the user looks — screens, status messages, tooltips, the PDF report and saved heatmap
+  images: "Heatmap" instead of Grad-CAM, "Confidence", "Second opinion", "groups". Model names, epochs, checksums,
+  datasets and other technical details are no longer shown in the application; developers open them with
+  `Ctrl+Shift+D` (diagnostics window with the full evaluation and model comparison).
+- Model Performance explains the held-out test results in plain terms: overall accuracy with its 95 % range,
+  correct results, results by group, where mistakes happened, and what the figures do and do not mean. The figures
+  are still recomputed from the stored per-image results and checked at start-up.
+- The PDF report contains the result, scores, second-opinion agreement, the image and heatmap, overall performance
+  (labelled as not being about the analysed image) and the disclaimer.
+- Settings reduced to processing device, data and log locations; **About** and the licences moved to the Help menu
+  (also reachable from Settings).
+- Every primary screen fits 1366 × 768 without scrolling; checked from 1024 × 680 to 1920 × 1080.
+
+### Added
+- The installer creates a desktop shortcut by default (it can be unticked during installation); the Windows build
+  checks that the shortcut is created and removed again on uninstall.
+- Tests that no screen, tooltip, menu or the report mentions model or training details.
+
+### Unchanged
+- Models, preprocessing, predictions, heatmap computation, evaluation values and the history database. Saved
+  analyses from 0.1.0 and 0.2.0 open as before.
+
 ## [0.2.0] - 2026-12-10
 
 ### Changed

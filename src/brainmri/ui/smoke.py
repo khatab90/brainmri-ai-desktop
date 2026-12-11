@@ -1,10 +1,11 @@
 """Automated UI smoke run (``--smoke-ui OUTDIR``): drives the real UI end to end and records evidence.
 
-Waits for the models, analyses a synthetic phantom through the New Analysis page, saves it, computes
-Grad-CAM for two targets, exports a PDF report and a Grad-CAM PNG, visits every page at each requested
-window size (checking that no page needs its fallback scroll bar and that the main buttons are visible) and
-saves a screenshot per page and tab, then writes ``smoke.json`` and exits 0 (all checks passed)
-or 1. The phantom is a deterministic synthetic test pattern, not an MRI.
+Waits for the analysis engine, analyses a synthetic phantom through the New Analysis page, saves it, computes
+the heatmap for two groups, exports a PDF report and a heatmap PNG, visits every screen at each requested
+window size (checking that no screen scrolls, that no panel scrolls at 1366 x 768 or larger, that the main
+buttons are visible and that no technical model terms are shown) and saves a screenshot per screen, view mode
+and dialog, then writes ``smoke.json`` and exits 0 (all checks passed) or 1. The phantom is a deterministic
+synthetic test pattern, not an MRI.
 """
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ from brainmri.core.labels import NUM_CLASSES, display_name
 from brainmri.selftest import make_phantom
 from brainmri.ui.controller import AppController, ModelState
 from brainmri.ui.main_window import NAV_ITEMS, MainWindow
+from brainmri.ui.text import find_technical_terms
+from brainmri.ui.widgets.basic import ScrollPanel
 
 log = logging.getLogger(__name__)
 TIMEOUT_S = 180
@@ -92,52 +95,58 @@ class SmokeDriver:
         Image.fromarray(make_phantom()).save(phantom)
         w.navigate("new")
         new = w.pages["new"]
+        self._pump(300)
+        self._shot(self.out, "00_new_empty")
         new.load_file(str(phantom))
         self._wait(lambda: new.loading_path is None, "image validation")
         self._check("image_validated", new.image is not None, file=phantom.name)
         self._wait(lambda: new.analyze_button.isEnabled(), "Analyze button")
         new.analyze_button.click()
-        self._wait(lambda: c.result is not None and w.current_page() == "results", "analysis result")
+        self._wait(lambda: c.result is not None and w.current_page() == "workspace", "analysis result")
         res = c.result
-        results = w.pages["results"]
-        probs = results.probabilities()
+        ws = w.pages["workspace"]
+        probs = ws.probabilities()
         self._check("analysis", len(probs) == NUM_CLASSES and abs(sum(probs) - 1) < 1e-4
-                    and results.predicted_text() == display_name(res.primary.predicted_index),
+                    and ws.predicted_text() == display_name(res.primary.predicted_index),
                     predicted=res.primary.predicted_class, probabilities=probs,
                     baseline=res.baseline.predicted_class if res.baseline else None,
                     inference_ms=round(res.primary.inference_ms, 1))
 
-        self._wait(lambda: results.save_button.isEnabled(), "Save button")
-        results.save_button.click()
+        self._wait(lambda: ws.save_button.isEnabled(), "Save button")
+        ws.save_button.click()
         self._wait(lambda: res.record_id is not None, "saving to history")
         self._check("saved_to_history", c.history.get(res.record_id) is not None, record_id=res.record_id)
 
-        w.navigate("explain")
-        ex = w.pages["explain"]
-        self._wait(lambda: ex.view is not None and not ex.pending, "Grad-CAM view")
+        ex = ws
+        ex.image_mode.set_current("heatmap")
+        self._wait(lambda: ex.view is not None and not ex.pending, "heatmap view")
         first = ex.view.cam.target_index
         other = (first + 1) % NUM_CLASSES
         ex.set_target(other)
-        self._wait(lambda: not ex.pending and ex.view.cam.target_index == other, "Grad-CAM recompute")
+        self._wait(lambda: not ex.pending and ex.view.cam.target_index == other, "heatmap recompute")
         self._check("gradcam_target_change", ex.view.cam.target_index == other and ex.view.cam.target_index != first,
                     first=first, second=other, layer=ex.view.cam.layer)
+        ex.set_target(first)
+        self._wait(lambda: not ex.pending and ex.view.cam.target_index == first, "heatmap back to the result")
+        ex.image_mode.set_current("image")
 
         exported: dict[str, Path] = {}
         pdf = self.out / "report.pdf"
         c.export_pdf(str(pdf), on_done=lambda p: exported.__setitem__("pdf", p))
         self._wait(lambda: "pdf" in exported, "PDF export")
         self._check("pdf_export", pdf.read_bytes()[:5] == b"%PDF-", path=str(pdf), bytes=pdf.stat().st_size)
-        png = self.out / "gradcam.png"
+        png = self.out / "heatmap.png"
         ex.save_visualization_to(str(png), lambda p: exported.__setitem__("png", p))
-        self._wait(lambda: "png" in exported, "Grad-CAM PNG export")
+        self._wait(lambda: "png" in exported, "heatmap PNG export")
         self._check("gradcam_png_export", png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", path=str(png))
 
         for size in self.sizes:
             self._screens(size)
 
     # Buttons that must stay visible (inside the window, not scrolled away) on each page.
-    KEY_BUTTONS = {"dashboard": ("new_button",), "new": ("analyze_button",), "results": ("save_button", "pdf_button"),
+    KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "save_button", "pdf_button"),
                    "history": ("open_button", "delete_all_button"), "settings": ("apply_button",)}
+    SCREENS = ("new", "workspace", "history", "performance", "settings")
 
     def _inside_window(self, widget) -> bool:
         if not widget.isVisible():
@@ -145,9 +154,9 @@ class SmokeDriver:
         top_left = widget.mapTo(self.w, QPoint(0, 0))
         return self.w.rect().contains(QRect(top_left, widget.size()))
 
-    def _shot(self, folder: Path, name: str) -> None:
+    def _shot(self, folder: Path, name: str, widget=None) -> None:
         path = folder / f"{name}.png"
-        self.w.grab().save(str(path))
+        (widget or self.w).grab().save(str(path))
         self.screenshots.append(str(path))
 
     def _screens(self, size: str) -> None:
@@ -162,36 +171,53 @@ class SmokeDriver:
         tag = f"{w.width()}x{w.height()}"
         folder = self.out / tag
         folder.mkdir(parents=True, exist_ok=True)
-        overflow, scrolls, hidden = {}, {}, {}
+        overflow, scrolls, hidden, panels, terms = {}, {}, {}, {}, {}
+        strict = target.width() >= 1366 and target.height() >= 768
         history = w.pages["history"]
         if self.c.result is not None and self.c.result.record_id is not None:
             history.refresh()
             history.select_record(self.c.result.record_id)
-        for i, (key, _text, _icon) in enumerate(NAV_ITEMS, start=1):
+        assert [k for k, _t, _i in NAV_ITEMS] == [k for k in self.SCREENS if k != "workspace"]
+        for i, key in enumerate(self.SCREENS, start=1):
             w.navigate(key)
             self._pump(350)
             page = w.pages[key]
-            overflow[key] = page.content_overflows() or page.horizontalScrollBar().isVisible()
-            scrolls[key] = page.page_scrolls()
+            modes = ["image", "heatmap", "side"] if key == "workspace" else [None]
+            for mode in modes:
+                if mode is not None:
+                    page.image_mode.set_current(mode)
+                    self._pump(300)
+                name = key if mode in (None, "image") else f"{key}_{mode}"
+                overflow[name] = page.content_overflows() or page.horizontalScrollBar().isVisible()
+                scrolls[name] = page.page_scrolls()
+                inner = [type(p.parent()).__name__ for p in page.findChildren(ScrollPanel)
+                         if p.isVisible() and p.scrolls()]
+                if inner:
+                    panels[name] = inner
+                found = find_technical_terms(page)
+                if found:
+                    terms[name] = found
+                self._shot(folder, f"{i:02d}_{name}")
+            if key == "workspace":
+                page.image_mode.set_current("image")
             missing = [name for name in self.KEY_BUTTONS.get(key, ()) if not self._inside_window(getattr(page, name))]
             if missing:
                 hidden[key] = missing
-            self._shot(folder, f"{i:02d}_{key}")
-            tabs = getattr(page, "tabs", None)
-            if tabs is not None:
-                for t in range(1, tabs.count()):
-                    tabs.setCurrentIndex(t)
-                    self._pump(250)
-                    scrolls[f"{key}/{tabs.tabText(t)}"] = page.page_scrolls()
-                    self._shot(folder, f"{i:02d}_{key}_tab{t + 1}")
-                tabs.setCurrentIndex(0)
-            if key == "results":
-                page.image_mode.set_current("cam")
-                self._pump(250)
-                self._shot(folder, f"{i:02d}_{key}_gradcam")
-                page.image_mode.set_current("input")
+        about = w.show_about()
+        self._pump(300)
+        terms_about = find_technical_terms(about)
+        if terms_about:
+            terms["about_dialog"] = terms_about
+        self._shot(folder, "06_about_dialog", about)
+        about.close()
+        sidebar_terms = find_technical_terms(w.sidebar)
+        if sidebar_terms:
+            terms["sidebar"] = sidebar_terms
         self._check(f"no_horizontal_overflow_{tag}", not any(overflow.values()),
                     pages={k: v for k, v in overflow.items() if v}, requested=size)
         self._check(f"no_page_scroll_{tag}", not any(scrolls.values()),
                     pages=[k for k, v in scrolls.items() if v], requested=size)
         self._check(f"key_buttons_visible_{tag}", not hidden, hidden=hidden, requested=size)
+        self._check(f"no_panel_scroll_{tag}", not strict or not panels, panels=panels, enforced=strict,
+                    requested=size)
+        self._check(f"no_technical_terms_{tag}", not terms, found=terms, requested=size)

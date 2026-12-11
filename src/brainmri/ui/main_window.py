@@ -9,16 +9,14 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QProgressBar, QS
 
 from brainmri import APP_NAME
 from brainmri.ui import dialogs, icons
+from brainmri.ui.about import AboutDialog, open_licences
 from brainmri.ui.controller import AppController
-from brainmri.ui.pages.about import AboutPage
-from brainmri.ui.pages.comparison import ComparisonPage
-from brainmri.ui.pages.dashboard import DashboardPage
-from brainmri.ui.pages.explainability import ExplainabilityPage
+from brainmri.ui.diagnostics import DiagnosticsDialog
 from brainmri.ui.pages.history import HistoryPage
-from brainmri.ui.pages.metrics import MetricsPage
 from brainmri.ui.pages.new_analysis import NewAnalysisPage
-from brainmri.ui.pages.results import ResultsPage
+from brainmri.ui.pages.performance import PerformancePage
 from brainmri.ui.pages.settings import SettingsPage
+from brainmri.ui.pages.workspace import WorkspacePage
 from brainmri.ui.sidebar import Sidebar
 from brainmri.ui.theme import MIN_WINDOW
 from brainmri.ui.widgets.page import Page
@@ -26,19 +24,15 @@ from brainmri.ui.widgets.page import Page
 log = logging.getLogger(__name__)
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
-    ("dashboard", "Dashboard", "dashboard"),
     ("new", "New Analysis", "new"),
-    ("results", "Results", "results"),
-    ("explain", "Explainability", "explain"),
-    ("compare", "Model Comparison", "compare"),
-    ("metrics", "Evaluation Metrics", "metrics"),
-    ("history", "History", "history"),
+    ("history", "Analysis History", "history"),
+    ("performance", "Model Performance", "metrics"),
     ("settings", "Settings", "settings"),
-    ("about", "About", "about"),
 )
-PAGE_CLASSES = {"dashboard": DashboardPage, "new": NewAnalysisPage, "results": ResultsPage,
-                "explain": ExplainabilityPage, "compare": ComparisonPage, "metrics": MetricsPage,
-                "history": HistoryPage, "settings": SettingsPage, "about": AboutPage}
+# Pages reached from other pages rather than the sidebar, with the sidebar item they belong to.
+SUB_PAGES: dict[str, str] = {"workspace": "new"}
+PAGE_CLASSES = {"new": NewAnalysisPage, "workspace": WorkspacePage, "history": HistoryPage,
+                "performance": PerformancePage, "settings": SettingsPage}
 SHUTDOWN_TIMEOUT_MS = 15000
 
 
@@ -47,6 +41,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.c = controller
         self.setWindowTitle(f"{APP_NAME} — research use only")
+        self._about: AboutDialog | None = None
+        self._diagnostics: DiagnosticsDialog | None = None
         self.setWindowIcon(icons.app_icon())
         self.setMinimumSize(QSize(*MIN_WINDOW))
         central = QWidget()
@@ -57,19 +53,23 @@ class MainWindow(QMainWindow):
         self.sidebar.navigate.connect(self.navigate)
         layout.addWidget(self.sidebar)
         self.stack = QStackedWidget()
+        self.stack.setObjectName("MainStack")
         layout.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
         self.pages: dict[str, Page] = {}
-        for key, _text, _icon in NAV_ITEMS:
-            page = PAGE_CLASSES[key](controller)
+        for key, page_class in PAGE_CLASSES.items():
+            page = page_class(controller)
             page.navigate.connect(self.navigate)
             self.pages[key] = page
             self.stack.addWidget(page)
 
         self._build_status_bar()
         self._build_menus()
-        controller.analysisFinished.connect(lambda: self.navigate("results"))
+        settings_page = self.pages["settings"]
+        settings_page.aboutRequested.connect(self.show_about)
+        settings_page.licencesRequested.connect(self.show_licences)
+        controller.analysisFinished.connect(lambda: self.navigate("workspace"))
         controller.recordOpened.connect(self.navigate)
         controller.errorOccurred.connect(self.show_error)
         controller.statusMessage.connect(self.status_text.setText)
@@ -80,7 +80,7 @@ class MainWindow(QMainWindow):
         geometry = controller.settings.window_geometry if restore_geometry else None
         if geometry is None or not self.restoreGeometry(geometry):
             self.resize(1366, 800)
-        self.navigate("dashboard")
+        self.navigate("new")
         self._update_actions()
 
     # -- chrome ---------------------------------------------------------------------------------
@@ -105,8 +105,8 @@ class MainWindow(QMainWindow):
                                         lambda: self.pages["new"].analyze())
         self.act_save = self._action(file_menu, "&Save to history", QKeySequence.StandardKey.Save,
                                      self.c.save_current)
-        self.act_pdf = self._action(file_menu, "&Export PDF report…", QKeySequence("Ctrl+E"),
-                                    lambda: self.pages["results"].export_pdf())
+        self.act_pdf = self._action(file_menu, "&Export report…", QKeySequence("Ctrl+E"),
+                                    lambda: self.pages["workspace"].export_pdf())
         file_menu.addSeparator()
         self._action(file_menu, "Open &data folder", None, lambda: self.pages["history"].open_folder())
         file_menu.addSeparator()
@@ -115,11 +115,19 @@ class MainWindow(QMainWindow):
         for i, (key, text, _icon) in enumerate(NAV_ITEMS, start=1):
             self._action(view_menu, text, QKeySequence(f"Ctrl+{i}"), lambda _=False, k=key: self.navigate(k))
         help_menu = mb.addMenu("&Help")
-        self._action(help_menu, f"&About {APP_NAME}", QKeySequence.StandardKey.HelpContents,
-                     lambda: self.navigate("about"))
         if self.c.log_file:
             self._action(help_menu, "Open &log folder", None,
                          lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.c.log_file.parent))))
+        self._action(help_menu, "&Licences", None, self.show_licences)
+        help_menu.addSeparator()
+        self._action(help_menu, f"&About {APP_NAME}", QKeySequence.StandardKey.HelpContents, self.show_about)
+        # Developer diagnostics: a window-wide shortcut, deliberately not listed in any menu.
+        diag = QAction("Developer diagnostics", self)
+        diag.setShortcut(QKeySequence("Ctrl+Shift+D"))
+        diag.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        diag.triggered.connect(self.show_diagnostics)
+        self.addAction(diag)
+        self.act_diagnostics = diag
 
     def _action(self, menu, text: str, shortcut, slot) -> QAction:
         act = QAction(text, self)
@@ -150,11 +158,30 @@ class MainWindow(QMainWindow):
             log.error("Unknown page %r", key)
             return
         self.stack.setCurrentWidget(page)
-        self.sidebar.set_current(key)
+        self.sidebar.set_current(SUB_PAGES.get(key, key))
         page.on_shown()
 
     def current_page(self) -> str:
         return next(k for k, p in self.pages.items() if p is self.stack.currentWidget())
+
+    def show_about(self) -> AboutDialog:
+        if self._about is None:
+            self._about = AboutDialog(self)
+        self._about.show()
+        self._about.raise_()
+        return self._about
+
+    def show_licences(self) -> None:
+        if not open_licences(self):
+            self.c.errorOccurred.emit("Licences", "The licence folder could not be opened. The licence texts are "
+                                      "in the 'licenses' folder of the installation.")
+
+    def show_diagnostics(self) -> DiagnosticsDialog:
+        if self._diagnostics is None:
+            self._diagnostics = DiagnosticsDialog(self.c, self)
+        self._diagnostics.show()
+        self._diagnostics.raise_()
+        return self._diagnostics
 
     def show_error(self, title: str, message: str) -> None:
         log.info("Showing error to user: %s: %s", title, message.splitlines()[0] if message else "")

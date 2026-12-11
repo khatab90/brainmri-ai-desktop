@@ -66,9 +66,13 @@ def test_pdf_report_content(service, phantom_file, tmp_path, qapp):
     assert out.suffix == ".pdf" and out.read_bytes()[:5] == b"%PDF-"
     text = re.sub(r"\s+", " ", " ".join(page.extract_text() for page in PdfReader(out).pages))
     for needle in ("Analysis Report", "Research and education use only", "not a medical device",
-                   display_name(res.primary.predicted_index), "Grad-CAM", "ResNet-50",
-                   "held-out test set", "phantom_portrait.png", "1042"):
+                   display_name(res.primary.predicted_index), "Heatmap for", "Second opinion",
+                   "held-out test images", "phantom_portrait.png", "1,042"):
         assert needle in text, needle
+    # Plain-language report: no model architecture, layer, hash, training or statistics jargon.
+    for term in ("ConvNeXt", "ResNet", "Grad-CAM", "softmax", "epoch", "timm", "SHA-256", "McNemar", "layer",
+                 "baseline", "inference"):
+        assert term.lower() not in text.lower(), term
 
 
 def test_gradcam_png_export(service, phantom_file):
@@ -78,24 +82,22 @@ def test_gradcam_png_export(service, phantom_file):
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def test_report_significance_sentence_follows_the_p_value(service, phantom_file, qapp):
-    """Regression: the report stated "no significant difference" regardless of the McNemar p-value."""
-    from dataclasses import replace
-
+def test_report_performance_sentence_uses_the_recomputed_figures(service, phantom_file, qapp):
+    """The report's overall-performance sentence comes from the bundled evaluation, never from typed-in numbers."""
     from PySide6.QtGui import QTextDocument
 
-    from brainmri.core.metrics import McNemarResult
     from brainmri.services.report import build_report_html
     res = service.analyze(service.open_image(phantom_file))
     bundle = load_evaluation_bundle(evaluation_dir())
-    assert "no statistically significant difference" in build_report_html(res, service, bundle, QTextDocument())
-    significant = replace(bundle, mcnemar=McNemarResult(only_a=30, only_b=5, p_value=1.6e-5))
-    html = build_report_html(res, service, significant, QTextDocument())
-    assert "a statistically significant difference" in html and "no statistically significant" not in html
+    m = bundle.models["convnextv2_tiny"].metrics
+    correct = int(np.trace(m.confusion))
+    html = build_report_html(res, service, bundle, QTextDocument())
+    assert f"correct result for {correct:,} ({m.accuracy:.1%}" in html and f"On {m.n:,} held-out" in html
+    assert "Overall performance" not in build_report_html(res, service, None, QTextDocument())
 
 
 def test_device_label_is_the_same_everywhere(service, phantom_file, qapp):
-    """Regression (QA-D5): Results and the PDF showed "cpu" while the rest of the UI showed the device label."""
+    """Regression (QA-D5): the result showed "cpu" while the rest of the UI showed the device label."""
     res = service.analyze(service.open_image(phantom_file))
     assert res.device_label == service.device.label
     rid = service.save(res)

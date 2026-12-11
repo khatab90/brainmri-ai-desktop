@@ -21,6 +21,7 @@ from brainmri.core.device import DeviceInfo, resolve_device
 from brainmri.core.errors import BrainMRIError
 from brainmri.core.evaluation import EvaluationBundle, load_evaluation_bundle
 from brainmri.core.gradcam import GradCamResult
+from brainmri.core.labels import display_name
 from brainmri.core.model_specs import BASELINE_KEY, MODEL_SPECS, PRIMARY_KEY
 from brainmri.core.models import LoadedModel, ModelRegistry
 from brainmri.core.preprocessing import LoadedImage, load_gray_original, load_image
@@ -34,7 +35,9 @@ from brainmri.ui.workers import TaskRunner
 log = logging.getLogger(__name__)
 MODEL_KEYS = (PRIMARY_KEY, BASELINE_KEY)
 PREVIEW_MAX_SIDE = 1024
-DISPLAY_MAX_SIDE = 2048   # originals larger than this are shown downscaled in the Grad-CAM view
+DISPLAY_MAX_SIDE = 2048   # originals larger than this are shown downscaled in the heatmap view
+ENGINE_FAILED_TEXT = ("The analysis engine could not be started, so images cannot be analysed. Details were written "
+                      "to the log file (Help > Open log folder).")
 
 
 class ModelState(StrEnum):
@@ -53,6 +56,7 @@ class ModelStatus:
 
     @property
     def name(self) -> str:
+        """Internal model name: logs and developer diagnostics only, never the ordinary screens."""
         return MODEL_SPECS[self.key].display_name
 
 
@@ -81,7 +85,6 @@ class CamView:
 
 class AppController(QObject):
     modelsChanged = Signal()  # noqa: N815 - Qt signal naming
-    modelProgress = Signal(int, int, str)  # noqa: N815
     evaluationChanged = Signal()  # noqa: N815
     resultChanged = Signal()  # noqa: N815
     analysisFinished = Signal()  # noqa: N815
@@ -124,6 +127,21 @@ class AppController(QObject):
     def model_ready(self, key: str) -> bool:
         return self.service is not None and self.models[key].state is ModelState.LOADED
 
+    @property
+    def engine_state(self) -> str:
+        """Plain status of the analysis engine: "starting", "ready", "limited" (no second opinion) or "failed"."""
+        if self.models_loading or (self.service is None and not any(
+                st.state is ModelState.FAILED for st in self.models.values())):
+            return "starting"
+        if not self.primary_ready:
+            return "failed"
+        return "ready" if self.model_ready(BASELINE_KEY) else "limited"
+
+    def engine_status(self) -> str:
+        return {"starting": "Preparing the analysis engine…", "ready": "Ready",
+                "limited": "Ready · second opinion unavailable",
+                "failed": "The analysis engine could not be started"}[self.engine_state]
+
     def start(self) -> None:
         self.load_evaluation()
         self.load_models(self.settings.device_preference)
@@ -143,13 +161,13 @@ class AppController(QObject):
         for st in self.models.values():
             st.state, st.error, st.model = ModelState.LOADING, None, None
         self.modelsChanged.emit()
-        self.statusMessage.emit("Loading models…")
+        self.statusMessage.emit("Preparing the analysis engine…")
         factory, history = self._registry_factory, self.history
 
-        def work(progress):
+        def work():
             device = resolve_device(preference)
             service = AnalysisService(factory(), history, device)
-            return service, service.load_models(progress)
+            return service, service.load_models()
 
         def done(payload: tuple[AnalysisService, dict[str, str | None]]) -> None:
             service, errors = payload
@@ -163,23 +181,25 @@ class AppController(QObject):
                 st.model = service.registry.loaded(key, service.device.device)
             self.models_loading = False
             self.modelsChanged.emit()
-            failed = [st.name for st in self.models.values() if st.state is ModelState.FAILED]
-            self.statusMessage.emit(f"Model loading failed: {', '.join(failed)}" if failed
-                                    else f"Models ready on {service.device.label}")
+            for st in self.models.values():
+                if st.error:
+                    log.error("Model %s unavailable: %s", st.key, st.error)
+            self.statusMessage.emit(self.engine_status())
             if self._deferred_open is not None:
                 record_id, page = self._deferred_open
                 self._deferred_open = None
                 self.open_saved(record_id, page)
 
         def failed(message: str) -> None:
+            log.error("The analysis engine could not be started: %s", message)
             for st in self.models.values():
                 st.state, st.error = ModelState.FAILED, message
             self.models_loading = False
             self.modelsChanged.emit()
-            self.errorOccurred.emit("Models could not be loaded", message)
+            self.statusMessage.emit(self.engine_status())
+            self.errorOccurred.emit("Analysis engine unavailable", ENGINE_FAILED_TEXT)
 
-        self.runner.submit("loading the models", work, done, failed,
-                           on_progress=lambda step, text: self.modelProgress.emit(step, len(MODEL_KEYS), text))
+        self.runner.submit("preparing the analysis engine", work, done, failed)
 
     def change_device(self, preference: str) -> None:
         self.settings.device_preference = preference
@@ -218,7 +238,9 @@ class AppController(QObject):
 
         def done(result: AnalysisResult) -> None:
             self.result = result
-            self.statusMessage.emit(service.summary_text(result))
+            p = result.primary
+            self.statusMessage.emit(f"Analysis complete: {display_name(p.predicted_index)} "
+                                    f"({p.confidence:.1%} confidence)")
             self.resultChanged.emit()
             self.analysisFinished.emit()
 
@@ -243,7 +265,7 @@ class AppController(QObject):
             ov = service.overlay_on_original(orig.gray, cam, alpha) if orig.gray is not None else None
             return replace(view, original=orig, overlay_original=ov)
 
-        self.runner.submit("computing the Grad-CAM map", work, on_done, on_error)
+        self.runner.submit("computing the heatmap", work, on_done, on_error)
         return True
 
     @staticmethod
@@ -305,21 +327,21 @@ class AppController(QObject):
             return out
 
         def done(p: Path) -> None:
-            self.statusMessage.emit(f"Grad-CAM visualization saved to {p}")
+            self.statusMessage.emit(f"Heatmap image saved to {p}")
             if on_done:
                 on_done(p)
 
-        self.runner.submit("saving the Grad-CAM visualization", work, done, self._error("Export failed"))
+        self.runner.submit("saving the heatmap image", work, done, self._error("Export failed"))
         return True
 
     # -- history ------------------------------------------------------------------------------
-    def open_saved(self, record_id: int, page: str = "results",
+    def open_saved(self, record_id: int, page: str = "workspace",
                    on_done: Callable[[AnalysisResult], None] | None = None) -> None:
         """Load a saved analysis as the current result and show ``page`` (after models load, if needed)."""
         service = self.service
         if service is None:
             self._deferred_open = (record_id, page)
-            self.statusMessage.emit(f"Analysis #{record_id} will open when the models have loaded…")
+            self.statusMessage.emit(f"Analysis #{record_id} will open when the analysis engine is ready…")
             return
 
         def done(result: AnalysisResult) -> None:
@@ -335,7 +357,7 @@ class AppController(QObject):
     def export_saved_pdf(self, record_id: int, path: str, on_done: Callable[[Path], None] | None = None) -> None:
         service = self.service
         if service is None:
-            self.errorOccurred.emit("PDF export", "Reports can be exported once the models have loaded.")
+            self.errorOccurred.emit("PDF export", "Reports can be exported once the analysis engine is ready.")
             return
         evaluation = self.evaluation
 

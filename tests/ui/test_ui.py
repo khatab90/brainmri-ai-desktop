@@ -222,9 +222,9 @@ def window(app, qtbot, tmp_path):
 @pytest.mark.models
 def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
     from brainmri.core.model_specs import PRIMARY_KEY
-    from brainmri.ui.main_window import NAV_ITEMS
     w, c = window
     assert c.primary_ready and c.evaluation is not None, c.evaluation_error
+    assert w.current_page() == "new"                       # the application opens directly into New Analysis
 
     # A file that is not an image is rejected with a message, without crashing or enabling Analyze.
     # The name contains markup-like text: it must be shown literally (escaped), never interpreted as HTML.
@@ -244,9 +244,10 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
     new.load_file(str(good))
     qtbot.waitUntil(lambda: new.loading_path is None and new.analyze_button.isEnabled(), timeout=30_000)
     new.analyze_button.click()
-    qtbot.waitUntil(lambda: c.result is not None and w.current_page() == "results", timeout=120_000)
+    qtbot.waitUntil(lambda: c.result is not None and w.current_page() == "workspace", timeout=120_000)
+    assert w.sidebar.buttons["new"].isChecked()            # the workspace belongs to New Analysis
 
-    results = w.pages["results"]
+    results = w.pages["workspace"]
     expected = GOLDEN[PRIMARY_KEY]["probabilities"]
     assert results.probabilities() == pytest.approx(expected, abs=1e-4)
     assert results.predicted_text() == display_name(max(range(len(CLASSES)), key=expected.__getitem__))
@@ -260,7 +261,7 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
 
     # Every page lays out at the minimum window size without horizontal clipping or a page-level scroll bar.
     w.resize(w.minimumSize())
-    for key, _text, _icon in NAV_ITEMS:
+    for key in w.pages:
         w.navigate(key)
         qtbot.wait(150)
         page = w.pages[key]

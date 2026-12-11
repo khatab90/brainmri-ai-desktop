@@ -1,5 +1,5 @@
 ; Inno Setup 6 script for BrainMRI AI (per-user install, no administrator rights needed).
-;   ISCC.exe /DAppVersion=0.2.0 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
+;   ISCC.exe /DAppVersion=0.3.0 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
 #ifndef AppVersion
   #error AppVersion must be defined (/DAppVersion=x.y.z)
 #endif
@@ -44,7 +44,8 @@ CloseApplications=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; Checked by default (also for silent installs): the installer adds a desktop shortcut unless the user clears it.
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

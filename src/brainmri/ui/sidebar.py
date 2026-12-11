@@ -1,4 +1,4 @@
-"""Left navigation sidebar with brand, page buttons and a footer showing device and model status."""
+"""Left navigation sidebar: brand, the four main sections and a plain status footer."""
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -8,33 +8,13 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushBu
 
 from brainmri import APP_NAME, __version__
 from brainmri.ui import icons
-from brainmri.ui.controller import AppController, ModelState
+from brainmri.ui.controller import AppController
 from brainmri.ui.theme import SIDEBAR_WIDTH, Color, Space
 from brainmri.ui.widgets.basic import label, plain_tooltip
 
-_STATE_TEXT = {ModelState.PENDING: ("Waiting", "#8396B5"), ModelState.LOADING: ("Loading…", "#F5C451"),
-               ModelState.LOADED: ("Ready", "#3FCF8E"), ModelState.FAILED: ("Failed", "#FF6B78")}
-
-
-class _ModelRow(QWidget):
-    def __init__(self, name: str, parent: QWidget | None = None):
-        super().__init__(parent)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(Space.S)
-        self.dot = QLabel()
-        self.dot.setFixedSize(8, 8)
-        lay.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.name = label(name, "side-small", wrap=False)
-        lay.addWidget(self.name, 1)
-        self.state = label("", "side-small", wrap=False)
-        lay.addWidget(self.state)
-
-    def set_state(self, state: ModelState, tooltip: str = "") -> None:
-        text, color = _STATE_TEXT[state]
-        self.state.setText(text)
-        self.dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
-        self.setToolTip(tooltip)
+# Status dot colours on the navy sidebar (all >= 3:1 against it).
+_ENGINE = {"starting": ("Preparing…", "#F5C451"), "ready": ("Ready", "#4FD1A5"),
+           "limited": ("Ready", "#4FD1A5"), "failed": ("Unavailable", "#FF8A94")}
 
 
 class Sidebar(QFrame):
@@ -48,22 +28,23 @@ class Sidebar(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._controller = controller
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(Space.L, Space.XL, Space.L, Space.L)
-        lay.setSpacing(Space.XS)
+        lay.setContentsMargins(0, Space.XL, 0, Space.L)
+        lay.setSpacing(2)
 
         brand = QHBoxLayout()
+        brand.setContentsMargins(Space.L, 0, Space.L, 0)
         brand.setSpacing(Space.M)
         logo = QLabel()
-        logo.setPixmap(icons.app_icon().pixmap(QSize(36, 36)))
-        logo.setFixedSize(36, 36)
+        logo.setPixmap(icons.app_icon().pixmap(QSize(34, 34)))
+        logo.setFixedSize(34, 34)
         brand.addWidget(logo)
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(label(APP_NAME, "brand", wrap=False))
-        names.addWidget(label("Research use only", "brand-sub", wrap=False))
+        names.addWidget(label("Brain MRI analysis", "brand-sub", wrap=False))
         brand.addLayout(names, 1)
         lay.addLayout(brand)
-        lay.addSpacing(Space.XL)
+        lay.addSpacing(Space.XXL)
 
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
@@ -82,28 +63,28 @@ class Sidebar(QFrame):
             lay.addWidget(b)
         lay.addStretch(1)
 
+        footer = QVBoxLayout()
+        footer.setContentsMargins(Space.L, 0, Space.L, 0)
+        footer.setSpacing(Space.XS)
         sep = QFrame()
         sep.setProperty("role", "side-sep")
         sep.setFixedHeight(1)
-        lay.addWidget(sep)
-        lay.addSpacing(Space.M)
-        lay.addWidget(label("INFERENCE DEVICE", "side-caption", wrap=False))
-        dev_row = QHBoxLayout()
-        dev_row.setSpacing(Space.S)
-        cpu = QLabel()
-        cpu.setPixmap(icons.pixmap("cpu", Color.SIDEBAR_TEXT, 16, 2.0))
-        cpu.setFixedSize(16, 16)
-        dev_row.addWidget(cpu, 0, Qt.AlignmentFlag.AlignTop)
-        self.device_label = label("Detecting…", "side-small")
-        dev_row.addWidget(self.device_label, 1)
-        lay.addLayout(dev_row)
-        lay.addSpacing(Space.M)
-        lay.addWidget(label("MODELS", "side-caption", wrap=False))
-        self.rows = {key: _ModelRow(st.name) for key, st in controller.models.items()}
-        for row in self.rows.values():
-            lay.addWidget(row)
-        lay.addSpacing(Space.M)
-        lay.addWidget(label(f"Version {__version__}", "brand-sub", wrap=False))
+        footer.addWidget(sep)
+        footer.addSpacing(Space.M)
+        footer.addWidget(label("STATUS", "side-caption", wrap=False))
+        row = QHBoxLayout()
+        row.setSpacing(Space.S)
+        self.dot = QLabel()
+        self.dot.setFixedSize(8, 8)
+        row.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.status_label = label("", "side-small", wrap=False)
+        row.addWidget(self.status_label, 1)
+        footer.addLayout(row)
+        self.detail_label = label("", "side-small")
+        footer.addWidget(self.detail_label)
+        footer.addSpacing(Space.S)
+        footer.addWidget(label(f"Version {__version__} · Research use only", "brand-sub", wrap=False))
+        lay.addLayout(footer)
 
         controller.modelsChanged.connect(self.refresh)
         self.refresh()
@@ -115,11 +96,18 @@ class Sidebar(QFrame):
 
     def refresh(self) -> None:
         c = self._controller
-        if c.device is not None:
-            self.device_label.setText(c.device.label)
-            self.device_label.setToolTip(plain_tooltip(c.device.note or c.device.label))
-        elif c.models_loading:
-            self.device_label.setText("Detecting…")
-        for key, row in self.rows.items():
-            st = c.models[key]
-            row.set_state(st.state, st.error or "")
+        state = c.engine_state
+        text, color = _ENGINE[state]
+        self.status_label.setText(text)
+        self.dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
+        if state == "limited":
+            detail = "Second opinion unavailable"
+        elif state == "failed":
+            detail = "See Help > Open log folder"
+        elif c.device is not None:
+            detail = f"Processing on {c.device.label}"
+        else:
+            detail = ""
+        self.detail_label.setText(detail)
+        self.detail_label.setVisible(bool(detail))
+        self.setToolTip(plain_tooltip(c.device.note) if c.device is not None and c.device.note else "")

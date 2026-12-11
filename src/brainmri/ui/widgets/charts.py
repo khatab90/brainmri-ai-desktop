@@ -1,7 +1,6 @@
 """Embedded matplotlib charts (FigureCanvasQTAgg + Figure, no pyplot), styled by :mod:`brainmri.ui.theme`."""
 from __future__ import annotations
 
-import math
 import warnings
 from collections.abc import Sequence
 
@@ -64,13 +63,6 @@ class ChartCanvas(FigureCanvasQTAgg):
         self.draw_idle()
 
 
-def metric_axis_floor(values: Sequence[float], step: float = 0.01) -> float:
-    """Lower y-limit that zooms in on high scores while keeping visible context below the smallest bar."""
-    lo = min(values)
-    floor = math.floor((lo - 2 * step) / step) * step
-    return max(0.0, round(floor, 4))
-
-
 def draw_grouped_bars(canvas: ChartCanvas, categories: Sequence[str], series: Sequence[tuple[str, Sequence[float],
                       str]], *, title: str = "", ylabel: str = "", ymin: float = 0.0, ymax: float = 1.0,
                       value_fmt: str = "{:.3f}", label_size: float = 8.0) -> None:
@@ -97,8 +89,13 @@ def draw_grouped_bars(canvas: ChartCanvas, categories: Sequence[str], series: Se
 
 
 def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *, normalize: bool = False,
-                   title: str = "") -> None:
-    """Heatmap with counts (or row-normalised recall); rows = true class, columns = predicted class."""
+                   title: str = "", xlabel: str = "Predicted class", ylabel: str = "True class",
+                   colorbar: bool = True, xrotation: float = 20, square: bool = True,
+                   xticklabels: Sequence[str] | None = None) -> None:
+    """Heatmap with counts (or row-normalised recall); rows = true class, columns = predicted class.
+
+    ``square=False`` lets the cells stretch to the available width, which keeps the labels readable in
+    short, wide charts. ``xticklabels`` replaces ``labels`` on the horizontal axis only."""
     ax = canvas.new_axes()
     cm = np.asarray(cm, dtype=np.float64)
     if normalize:
@@ -108,15 +105,16 @@ def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *
     else:
         data = cm
         vmax = float(cm.max()) if cm.size else 1.0
-    im = ax.imshow(data, cmap=CONFUSION_COLORMAP, vmin=0, vmax=vmax)
+    im = ax.imshow(data, cmap=CONFUSION_COLORMAP, vmin=0, vmax=vmax, aspect="equal" if square else "auto")
     ax.grid(False)
     for spine in ax.spines.values():
         spine.set_visible(False)
     k = len(labels)
-    ax.set_xticks(range(k), labels, rotation=20, ha="right", rotation_mode="anchor")
+    ax.set_xticks(range(k), labels if xticklabels is None else xticklabels, rotation=xrotation,
+                  ha="right" if xrotation else "center", rotation_mode="anchor")
     ax.set_yticks(range(k), labels)
-    ax.set_xlabel("Predicted class")
-    ax.set_ylabel("True class")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
     ax.tick_params(length=0)
     for i in range(k):
         for j in range(k):
@@ -127,11 +125,12 @@ def draw_confusion(canvas: ChartCanvas, cm: np.ndarray, labels: Sequence[str], *
                     color="white" if dark else Color.TEXT, fontweight="bold" if i == j else "normal")
     # The colour bar is attached to the image itself (an inset axis), so the pair stays together and centred
     # when the chart is wider than the square matrix.
-    cb = canvas.figure.colorbar(im, cax=ax.inset_axes([1.04, 0.0, 0.045, 1.0]))
-    cb.outline.set_visible(False)
-    cb.ax.tick_params(labelsize=8, length=0)
-    if normalize:
-        cb.ax.yaxis.set_major_formatter(lambda v, _pos: f"{v:.0%}")
+    if colorbar:
+        cb = canvas.figure.colorbar(im, cax=ax.inset_axes([1.04, 0.0, 0.045, 1.0]))
+        cb.outline.set_visible(False)
+        cb.ax.tick_params(labelsize=8, length=0)
+        if normalize:
+            cb.ax.yaxis.set_major_formatter(lambda v, _pos: f"{v:.0%}")
     if title:
         ax.set_title(title, loc="left")
     canvas.draw_idle()

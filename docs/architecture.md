@@ -10,8 +10,8 @@ thread; results come back through Qt signals.
 
 ```
 ┌────────────────────────── Presentation (brainmri.ui) ──────────────────────────┐
-│ MainWindow · sidebar navigation · pages (Dashboard, Analysis, Results,          │
-│ Explainability, Comparison, Evaluation, History, Settings, About) · worker     │
+│ MainWindow · sidebar · pages (New Analysis, Analysis workspace, History,        │
+│ Model Performance, Settings) · About · diagnostics window · worker              │
 └───────────────▲───────────────────────────────────────────────┬────────────────┘
                 │ Qt signals (results / errors / progress)       │ calls
 ┌───────────────┴──────────── Services (brainmri.services) ──────▼────────────────┐
@@ -191,3 +191,23 @@ for windows smaller than the page's minimum size (e.g. 1024 × 680 at 150 % scal
 smoke run assert that it does not scroll at 1024 × 680, 1366 × 768 and 1920 × 1080.
 Alternatives rejected: fixed pixel heights (break when the window or DPI changes); smaller fonts to make
 content fit (hurts readability).
+
+### ADR-11: Plain-language interface; technical details only in developer diagnostics (0.3.0)
+Users of the application are interested in the result, how sure it is and whether it can be trusted, not in model
+architectures or training runs. From 0.3.0 every user-facing surface (screens, tooltips, status messages, the PDF
+report, saved heatmap images) uses plain terms: "Heatmap" for Grad-CAM, "Confidence" for the softmax probability,
+"Second opinion" for the baseline model, "groups" for classes, "analysis engine" for the models. A shared glossary
+of forbidden technical terms (`ui.text.TECHNICAL_TERMS`) is checked by the UI tests and by the packaged smoke run
+on every page, the About dialog, the sidebar and the report. Internally nothing changed: the model keys, metadata,
+SHA-256 checks, evaluation bundle and history records are the same, and log files keep full technical detail.
+The complete technical evaluation (the former Evaluation metrics and Model comparison pages plus model, checksum,
+training and dataset information) is kept in a diagnostics window opened with `Ctrl+Shift+D`; it is not in the
+menus. The CC BY-NC 4.0 attribution of the model files remains in `MODEL_LICENSE.md` and in the bundled
+`licenses` folder, and About names the licence of the analysis model files without technical detail.
+Navigation is reduced to four destinations (New Analysis, Analysis History, Model Performance, Settings); the
+analysis result, heatmap and second opinion are one workspace page reached after an analysis or from History.
+Colours: the brief's palette (navy #123B50, teal #168C91, clinical white #F4F8FA, text #263746) with two
+contrast adjustments: buttons with white text use the darker teal #127B80 (5.0:1; #168C91 gives 4.0:1) and
+secondary text uses #657389 instead of #718096 (4.5:1 instead of 3.8:1 on the page background).
+Alternatives rejected: a "simple / expert" toggle (doubles the UI surface to test); removing the second model
+(it gives a useful agreement signal and the brief keeps the models unchanged).

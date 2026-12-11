@@ -1,6 +1,6 @@
 [project]
 name = "brainmri-ai-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "Research desktop application for four-class brain MRI tumor classification (ConvNeXt V2 Tiny, ResNet-50 baseline) with Grad-CAM explainability."
 readme = "README.md"
 license = "MIT"

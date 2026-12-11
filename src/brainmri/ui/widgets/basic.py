@@ -133,18 +133,6 @@ class Card(QFrame):
             self.header.addWidget(w, 0, Qt.AlignmentFlag.AlignTop)
 
 
-class SectionHeader(QWidget):
-    def __init__(self, title: str, subtitle: str = "", parent: QWidget | None = None):
-        super().__init__(parent)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, Space.S, 0, 0)
-        lay.setSpacing(Space.XS)
-        lay.addWidget(label(title, "section"))
-        self.subtitle = label(subtitle, "section-sub")
-        self.subtitle.setVisible(bool(subtitle))
-        lay.addWidget(self.subtitle)
-
-
 class Pill(QLabel):
     """Rounded status chip; ``kind`` is success / warning / danger / info / neutral."""
 
@@ -165,15 +153,18 @@ class KpiTile(QFrame):
         super().__init__(parent)
         self.setProperty("kpi", True)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(Space.L, Space.L, Space.L, Space.L)
-        lay.setSpacing(Space.XS)
+        lay.setContentsMargins(Space.L, Space.M, Space.L, Space.M)
+        lay.setSpacing(2)
         self.caption = label(caption.upper(), "caption")
         self.value = label(value, "kpi", wrap=False)
         self.detail = label(detail, "muted")
         self.detail.setVisible(bool(detail))
         lay.addWidget(self.caption)
-        lay.addWidget(self.value)
-        lay.addWidget(self.detail)
+        row = QHBoxLayout()
+        row.setSpacing(Space.S)
+        row.addWidget(self.value, 0, Qt.AlignmentFlag.AlignBottom)
+        row.addWidget(self.detail, 1, Qt.AlignmentFlag.AlignBottom)
+        lay.addLayout(row)
         lay.addStretch(1)
 
     def set_value(self, value: str, detail: str = "") -> None:
@@ -433,46 +424,3 @@ def add_tab(tabs: QTabWidget, title: str, *, scroll: bool = True, spacing: int =
     lay.setSpacing(spacing)
     tabs.addTab(page, title)
     return lay
-
-
-class StepList(QWidget):
-    """A short vertical list of process steps, each pending / active / done / failed, with an icon."""
-
-    _LOOK = {"pending": ("circle", Color.BORDER_STRONG, "muted"), "active": ("active", Color.PRIMARY, "body"),
-             "done": ("check", Color.SUCCESS, "body"), "failed": ("x", Color.DANGER, "body")}
-
-    def __init__(self, steps: Sequence[tuple[str, str]], parent: QWidget | None = None):
-        super().__init__(parent)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(Space.S)
-        self._rows: dict[str, tuple[QLabel, QLabel]] = {}
-        self._state: dict[str, str] = {}
-        for key, text in steps:
-            row = QHBoxLayout()
-            row.setSpacing(Space.S)
-            ic = QLabel()
-            ic.setFixedSize(18, 18)
-            row.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
-            lbl = label(text, "muted")
-            row.addWidget(lbl, 1)
-            lay.addLayout(row)
-            self._rows[key] = (ic, lbl)
-            self.set_step(key, "pending")
-
-    def state(self, key: str) -> str:
-        return self._state[key]
-
-    def set_step(self, key: str, state: str, text: str | None = None) -> None:
-        ic, lbl = self._rows[key]
-        if text is not None:
-            lbl.setText(text)
-        if self._state.get(key) == state:
-            return
-        self._state[key] = state
-        name, color, role = self._LOOK[state]
-        dpr = max(self.devicePixelRatioF() or 1.0, 2.0)
-        ic.setPixmap(icons.pixmap(name, color, 18, dpr))
-        lbl.setProperty("role", role)
-        repolish(lbl)
-        lbl.setAccessibleDescription(state)

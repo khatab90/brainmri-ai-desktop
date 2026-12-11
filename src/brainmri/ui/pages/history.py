@@ -1,4 +1,4 @@
-"""History: searchable list of saved analyses with open, export, delete and data-folder actions."""
+"""Analysis History: searchable list of saved analyses with open, export, delete and data-folder actions."""
 from __future__ import annotations
 
 from html import escape
@@ -19,13 +19,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from brainmri.core.inference import Prediction
 from brainmri.core.labels import CLASSES, display_name
-from brainmri.core.model_specs import MODEL_SPECS
+from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY
 from brainmri.storage.history import HistoryRecord
 from brainmri.ui import dialogs, icons
 from brainmri.ui.controller import AppController
 from brainmri.ui.format import human_bytes, local_time, pct
-from brainmri.ui.pages.results import report_file_name
+from brainmri.ui.text import report_file_name
 from brainmri.ui.theme import Color, Space
 from brainmri.ui.thumbnails import original_available, record_thumbnail, stored_input
 from brainmri.ui.widgets.basic import Banner, Card, EmptyState, ScrollPanel, button, label, plain_tooltip
@@ -38,7 +39,25 @@ from brainmri.ui.widgets.page import Page
 def _missing_text(rec: HistoryRecord) -> str:
     where = f" ({rec.image_path})" if rec.image_path else ""
     return (f"The original image is no longer at its saved location{where}. The saved result and its stored "
-            "256 × 256 model input are still available, so the analysis can be opened, explained and exported.")
+            "analysed image are still available, so the analysis can be opened and exported.")
+
+
+
+def _second_opinion(rec: HistoryRecord) -> str:
+    """Plain agreement line for a saved analysis (from its stored predictions)."""
+    preds = {}
+    for d in rec.predictions:
+        try:
+            p = Prediction.from_dict(d)
+        except (KeyError, TypeError, ValueError):
+            continue
+        preds[p.model_key] = p
+    main, second = preds.get(PRIMARY_KEY), preds.get(BASELINE_KEY)
+    if main is None or second is None:
+        return "Not available"
+    verdict = "Agrees" if second.predicted_index == main.predicted_index else "Differs"
+    return f"{verdict} ({display_name(second.predicted_index)}, {pct(second.confidence)})"
+
 
 COLUMNS = ("Image", "Date", "File name", "Result", "Original file")
 _ID_ROLE = Qt.ItemDataRole.UserRole
@@ -50,8 +69,8 @@ class HistoryPage(Page):
     key = "history"
 
     def __init__(self, controller: AppController, parent: QWidget | None = None):
-        super().__init__("History", "Analyses saved on this computer. Original images are referenced, not copied.",
-                         parent)
+        super().__init__("Analysis History", "Analyses saved on this computer. Original images are referenced, "
+                         "not copied.", parent)
         self.c = controller
         self._debounce = QTimer(self)
         self._debounce.setSingleShot(True)
@@ -79,16 +98,16 @@ class HistoryPage(Page):
         self.search.textChanged.connect(lambda _t: self._debounce.start())
         flow.addWidget(self.search)
         self.class_filter = QComboBox()
-        self.class_filter.setAccessibleName("Filter by predicted class")
-        self.class_filter.addItem("All classes", None)
+        self.class_filter.setAccessibleName("Filter by result")
+        self.class_filter.addItem("All results", None)
         for c in CLASSES:
             self.class_filter.addItem(display_name(c), c)
         self.class_filter.currentIndexChanged.connect(lambda _i: self.refresh())
         flow.addWidget(self.class_filter)
         self.open_button = button("Open", variant="primary", icon_name="external",
-                                  tooltip="Open the selected analysis in Results (double-click a row)")
+                                  tooltip="Open the selected analysis (double-click a row)")
         self.open_button.clicked.connect(self.open_selected)
-        self.pdf_button = button("Export PDF…", icon_name="download")
+        self.pdf_button = button("Export report…", icon_name="download")
         self.pdf_button.clicked.connect(self.export_selected)
         self.delete_button = button("Delete", variant="danger", icon_name="trash")
         self.delete_button.clicked.connect(self.delete_selected)
@@ -245,9 +264,7 @@ class HistoryPage(Page):
             ("Date", local_time(rec.created_at, seconds=True)), ("File name", rec.image_name),
             ("Original file", rec.image_path or "Not recorded"), ("Dimensions", f"{rec.image_width} × "
                                                                                f"{rec.image_height} px"),
-            ("Model", MODEL_SPECS[rec.primary_model].display_name if rec.primary_model in MODEL_SPECS
-             else rec.primary_model),
-            ("Device", rec.device), ("Inference", f"{rec.inference_ms:.0f} ms")])
+            ("Second opinion", _second_opinion(rec))])
 
     def selected_ids(self) -> list[int]:
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
@@ -272,7 +289,7 @@ class HistoryPage(Page):
     def open_selected(self) -> None:
         ids = self.selected_ids()
         if len(ids) == 1:
-            self.c.open_saved(ids[0], "results")
+            self.c.open_saved(ids[0], "workspace")
 
     def export_selected(self) -> None:
         ids = self.selected_ids()
@@ -282,7 +299,7 @@ class HistoryPage(Page):
         if rec is None:
             self.refresh()
             return
-        path = dialogs.save_path(self, "Export PDF report", report_file_name(rec.image_name, rec.id), "PDF (*.pdf)")
+        path = dialogs.save_path(self, "Export report", report_file_name(rec.image_name, rec.id), "PDF (*.pdf)")
         if path:
             self.c.export_saved_pdf(rec.id, path)
 
@@ -291,8 +308,8 @@ class HistoryPage(Page):
         if not ids:
             return
         what = f"analysis #{ids[0]}" if len(ids) == 1 else f"{len(ids)} analyses"
-        if dialogs.confirm(self, "Delete saved analysis", f"Delete {what} from the history? Its stored model input "
-                           "and Grad-CAM images are removed. The original image file is not touched."):
+        if dialogs.confirm(self, "Delete saved analysis", f"Delete {what} from the history? Its stored images are "
+                           "removed. The original image file is not touched."):
             self.c.delete_records(ids)
 
     def delete_all(self) -> None:

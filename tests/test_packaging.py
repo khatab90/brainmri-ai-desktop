@@ -51,3 +51,11 @@ def test_model_parts_reassemble_to_manifest_hash():
 def test_no_pickle_checkpoints_shipped():
     shipped = list(Path(paths.resources_dir()).rglob("*"))
     assert not [p for p in shipped if p.suffix in {".pt", ".pth", ".pkl", ".ckpt"}]
+
+
+def test_installer_adds_a_desktop_shortcut_by_default():
+    iss = (ROOT / "packaging" / "installer.iss").read_text(encoding="utf-8")
+    task = next(line for line in iss.splitlines() if line.startswith('Name: "desktopicon"'))
+    assert "unchecked" not in task.lower()
+    assert any(line.startswith('Name: "{autodesktop}\\BrainMRI AI"') and "Tasks: desktopicon" in line
+               for line in iss.splitlines())

@@ -90,7 +90,7 @@ class ImageView(QWidget):
         p.fillPath(clip, QColor(Color.IMAGE_BG))
         p.setClipPath(clip)
         if self._image is None:
-            p.setPen(QColor("#9FB0CC"))
+            p.setPen(QColor(Color.IMAGE_TEXT))
             p.drawText(frame, int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), self._placeholder)
             p.end()
             return

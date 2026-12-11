@@ -1,4 +1,7 @@
-"""New Analysis: choose an image (dialog or drag-and-drop), validate it in the background, analyse it."""
+"""New Analysis (start screen): upload one MRI slice by drag-and-drop or Browse, check it, analyse it.
+
+The right column lists the most recent saved analyses and the intended use. Everything fits the window.
+"""
 from __future__ import annotations
 
 from html import escape
@@ -7,23 +10,29 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
-from brainmri.core.model_specs import MODEL_SPECS, PRIMARY_KEY
-from brainmri.core.preprocessing import SUPPORTED_EXTENSIONS, LoadedImage
+from brainmri.core.preprocessing import MAX_FILE_BYTES, SUPPORTED_EXTENSIONS, LoadedImage
 from brainmri.ui import dialogs, icons
-from brainmri.ui.controller import AppController, ModelState, OpenedImage
-from brainmri.ui.format import human_bytes, short_hash
+from brainmri.ui.controller import AppController, OpenedImage
+from brainmri.ui.format import human_bytes
 from brainmri.ui.theme import Color, Space
-from brainmri.ui.widgets.basic import Banner, Card, ScrollPanel, StepList, button, divider, label, repolish
-from brainmri.ui.widgets.data import InfoGrid
+from brainmri.ui.thumbnails import record_thumbnail
+from brainmri.ui.widgets.basic import Banner, Card, ElidedLabel, button, label, link_button, repolish
 from brainmri.ui.widgets.image_view import ImageView
 from brainmri.ui.widgets.page import Page
+from brainmri.ui.widgets.recent import THUMB, RecentList
 
-NOT_A_DIAGNOSIS = ("This application cannot verify that an image is a brain MRI slice. Results are outputs of "
-                   "research models for education and research — they are not diagnoses.")
+RECENT_LIMIT = 8
+FORMATS = ", ".join(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS if e != ".jpeg")
+SUPPORTED_TEXT = f"{FORMATS} · one 2-D slice per file · up to {MAX_FILE_BYTES // (1024 * 1024)} MB"
+GUIDANCE = (
+    ("image", "Use a single 2-D brain MRI slice (axial, coronal or sagittal)."),
+    ("shield", "The file is only read. Nothing is uploaded; results stay on this computer."),
+    ("alert", "Results support research and education. They are not a diagnosis."),
+)
 
 
 class DropZone(QFrame):
-    """Dashed drop target with a Browse button; shows the selected image once loaded."""
+    """Dashed drop target with Browse Files; shows the selected image on a dark surface once loaded."""
 
     fileDropped = Signal(str)  # noqa: N815
     browseRequested = Signal()  # noqa: N815
@@ -33,33 +42,35 @@ class DropZone(QFrame):
         self.setProperty("dropzone", True)
         self.setAcceptDrops(True)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.XL)
+        lay.setContentsMargins(Space.L, Space.L, Space.L, Space.L)
         lay.setSpacing(Space.M)
-        self.preview = ImageView("", min_height=180, fill=True)
+        self.preview = ImageView("", min_height=160, fill=True)
         self.preview.hide()
         lay.addWidget(self.preview, 1)
         self._top = QWidget()
         self._top.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         lay.addWidget(self._top)
         self.icon = QLabel()
-        self.icon.setPixmap(icons.pixmap("upload", Color.PRIMARY, 40, 2.0))
+        self.icon.setPixmap(icons.pixmap("upload", Color.PRIMARY, 44, 2.0))
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.icon)
-        self.title = label("Drag and drop an image here", "card-title")
+        self.title = label("Drag and drop an MRI image here", "section")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.title)
-        exts = ", ".join(e.lstrip(".").upper() for e in SUPPORTED_EXTENSIONS)
-        self.hint = label(f"{exts} · one 2-D slice per file", "muted")
-        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self.hint)
+        self.or_label = label("or", "secondary")
+        self.or_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.or_label)
         row = QHBoxLayout()
         row.addStretch(1)
-        self.browse = button("Browse…", variant="primary", icon_name="folder")
+        self.browse = button("Browse Files", variant="primary", icon_name="folder", large=True)
         self.browse.setToolTip("Choose an image file (Ctrl+O)")
         self.browse.clicked.connect(self.browseRequested)
         row.addWidget(self.browse)
         row.addStretch(1)
         lay.addLayout(row)
+        self.hint = label(f"Supported: {SUPPORTED_TEXT}", "muted")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.hint)
         self._bottom = QWidget()     # keeps the placeholder centred while no image is shown
         self._bottom.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         lay.addWidget(self._bottom)
@@ -68,12 +79,10 @@ class DropZone(QFrame):
         has = image is not None
         self.preview.set_image(image)
         self.preview.setVisible(has)
-        self.icon.setVisible(not has)
-        self.hint.setVisible(not has)
-        self._top.setVisible(not has)
-        self._bottom.setVisible(not has)
-        self.title.setText("Selected image" if has else "Drag and drop an image here")
-        self.browse.setText("Choose another…" if has else "Browse…")
+        for w in (self.icon, self.title, self.or_label, self.hint, self._top, self._bottom, self.browse):
+            w.setVisible(not has)
+        self.setProperty("filled", has)
+        repolish(self)
 
     def _set_active(self, active: bool) -> None:
         self.setProperty("active", active)
@@ -107,53 +116,112 @@ class NewAnalysisPage(Page):
     key = "new"
 
     def __init__(self, controller: AppController, parent: QWidget | None = None):
-        super().__init__("New analysis", "Select one brain MRI slice, check it, then analyse it. "
-                         "The file is read, never modified.", parent)
+        super().__init__("Brain MRI Analysis", "Upload one MRI slice to analyse it.", parent)
         self.c = controller
         self.image: LoadedImage | None = None
         self.loading_path: str | None = None
 
+        self.current_button = button("Current analysis", icon_name="results",
+                                     tooltip="Return to the analysis you are working on")
+        self.current_button.clicked.connect(lambda: self.navigate.emit("workspace"))
+        self.header_actions.addWidget(self.current_button, 0, Qt.AlignmentFlag.AlignVCenter)
+
         row = QHBoxLayout()
         row.setSpacing(Space.L)
+
+        # Left: upload card — drop zone or preview, file summary, check result and the actions.
+        upload = Card(padding=Space.L, spacing=Space.M)
         self.drop = DropZone()
         self.drop.fileDropped.connect(self.load_file)
         self.drop.browseRequested.connect(self.browse)
-        row.addWidget(self.drop, 3)
-
-        # Right column: file details scroll inside the card; status and the Analyze button stay visible.
-        side = Card("Image check", "File details are checked before analysis", padding=Space.L, spacing=Space.M)
-        details = ScrollPanel(spacing=Space.M)
-        self.validation = Banner("No image selected yet.", "info")
-        details.body.addWidget(self.validation)
-        self.info = InfoGrid(key_width=96)
-        details.body.addWidget(self.info)
+        upload.body.addWidget(self.drop, 1)
+        self.file_strip = QWidget()
+        strip = QHBoxLayout(self.file_strip)
+        strip.setContentsMargins(0, 0, 0, 0)
+        strip.setSpacing(Space.M)
+        self.file_name = ElidedLabel("", "card-title")
+        strip.addWidget(self.file_name, 1)
+        self.file_meta = label("", "secondary", wrap=False)
+        strip.addWidget(self.file_meta)
+        self.file_strip.hide()
+        upload.body.addWidget(self.file_strip)
+        self.validation = Banner("", "info")
+        self.validation.hide()
+        upload.body.addWidget(self.validation)
         self.warnings = Banner("", "warning")
         self.warnings.hide()
-        details.body.addWidget(self.warnings)
-        details.body.addWidget(label(NOT_A_DIAGNOSIS, "muted"))
-        side.body.addWidget(details, 1)
-        side.body.addWidget(divider())
-        self.steps = StepList([("select", "Image selected"), ("check", "File checked"),
-                               ("models", "Models ready"), ("analyse", "Analysis")])
-        side.body.addWidget(self.steps)
-        self.model_hint = label("", "secondary")
-        side.body.addWidget(self.model_hint)
+        upload.body.addWidget(self.warnings)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
         self.progress.hide()
-        side.body.addWidget(self.progress)
+        upload.body.addWidget(self.progress)
+        self.state_hint = label("", "secondary")
+        upload.body.addWidget(self.state_hint)
+        actions = QHBoxLayout()
+        actions.setSpacing(Space.S)
+        actions.addStretch(1)
+        self.choose_button = button("Choose another…", icon_name="folder")
+        self.choose_button.clicked.connect(self.browse)
+        actions.addWidget(self.choose_button)
         self.analyze_button = button("Analyze image", variant="primary", icon_name="scan", large=True)
-        self.analyze_button.setToolTip("Classify the image with both models (Ctrl+Enter)")
+        self.analyze_button.setToolTip("Analyse the selected image (Ctrl+Enter)")
         self.analyze_button.clicked.connect(self.analyze)
-        side.body.addWidget(self.analyze_button)
-        row.addWidget(side, 2)
+        actions.addWidget(self.analyze_button)
+        upload.body.addLayout(actions)
+        row.addWidget(upload, 3)
+
+        # Right: recent analyses (as many as fit) and the intended use.
+        side = QVBoxLayout()
+        side.setContentsMargins(0, 0, 0, 0)
+        side.setSpacing(Space.L)
+        recent = Card("Recent analyses", padding=Space.L, spacing=Space.M)
+        self.view_all = link_button("View all")
+        self.view_all.clicked.connect(lambda: self.navigate.emit("history"))
+        recent.add_header_widget(self.view_all)
+        self.recent = RecentList()
+        self.recent.opened.connect(lambda rid: self.c.open_saved(rid, "workspace"))
+        recent.body.addWidget(self.recent, 1)
+        self.recent_empty = label("No saved analyses yet. Results you save appear here.", "secondary")
+        self.recent_empty.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        recent.body.addWidget(self.recent_empty, 1)
+        side.addWidget(recent, 1)
+        guide = Card("Before you start", padding=Space.L, spacing=Space.S)
+        for icon_name, text in GUIDANCE:
+            line = QHBoxLayout()
+            line.setSpacing(Space.S)
+            ic = QLabel()
+            ic.setPixmap(icons.pixmap(icon_name, Color.PRIMARY, 16, 2.0))
+            ic.setFixedSize(16, 18)
+            line.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(label(text, "secondary"), 1)
+            guide.body.addLayout(line)
+        side.addWidget(guide)
+        side_box = QWidget()
+        side_box.setLayout(side)
+        side_box.setMinimumWidth(280)
+        row.addWidget(side_box, 2)
         self.body.addLayout(row, 1)
 
         controller.modelsChanged.connect(self.update_state)
         controller.busyChanged.connect(self.update_state)
         controller.resultChanged.connect(self.update_state)
+        controller.historyChanged.connect(self.refresh_recent)
         self.update_state()
+        self.refresh_recent()
+
+    def on_shown(self) -> None:
+        self.update_state()
+
+    # -- recent analyses ------------------------------------------------------------------------
+    def refresh_recent(self) -> None:
+        h = self.c.history
+        dpr = self.devicePixelRatioF() or 1.0
+        records = h.list(limit=RECENT_LIMIT)
+        self.recent.set_records([(rec, record_thumbnail(h, rec, THUMB, dpr)) for rec in records])
+        self.recent.setVisible(bool(records))
+        self.recent_empty.setVisible(not records)
+        self.view_all.setVisible(bool(records))
 
     # -- actions --------------------------------------------------------------------------------
     def browse(self) -> None:
@@ -163,10 +231,11 @@ class NewAnalysisPage(Page):
             self.load_file(path)
 
     def load_file(self, path: str) -> None:
-        """Validate ``path`` in the background and show its preview and information."""
+        """Validate ``path`` in the background and show its preview and summary."""
         self.loading_path = path
         self.image = None
-        self.validation.set_message(f"Reading <b>{escape(Path(path).name)}</b>…", "info")
+        self.validation.set_message(f"Checking <b>{escape(Path(path).name)}</b>…", "info")
+        self.validation.show()
         self.warnings.hide()
         self.update_state()
         self.c.open_image(path, lambda opened, p=path: self._loaded(p, opened),
@@ -178,11 +247,12 @@ class NewAnalysisPage(Page):
         self.loading_path = None
         self.image = img = opened.image
         self.drop.show_preview(opened.preview if opened.preview is not None else img.gray256)
-        colour = "colour (converted to grayscale)" if img.was_color else "grayscale"
-        self.info.set_rows([("File name", img.file_name), ("File size", human_bytes(img.file_size)),
-                            ("Dimensions", f"{img.width} × {img.height} px"), ("Format", f"{img.format} · {colour}"),
-                            ("SHA-256", short_hash(img.file_sha256, 16))])
-        self.validation.set_message("The image is readable and ready to analyse.", "success")
+        colour = "colour, analysed in grayscale" if img.was_color else "grayscale"
+        self.file_name.setText(img.file_name)
+        self.file_meta.setText(f"{img.width} × {img.height} px · {img.format} · {colour} · "
+                               f"{human_bytes(img.file_size)}")
+        self.file_strip.show()
+        self.validation.set_message("The image was read successfully and is ready to analyse.", "success")
         self.warnings.setVisible(bool(img.warnings))
         if img.warnings:
             self.warnings.set_message("<br>".join(escape(w) for w in img.warnings), "warning")
@@ -194,7 +264,9 @@ class NewAnalysisPage(Page):
         self.loading_path = None
         self.image = None
         self.drop.show_preview(None)
-        self.info.set_rows([("File name", Path(path).name)])
+        self.file_name.setText(Path(path).name)
+        self.file_meta.setText("")
+        self.file_strip.show()
         self.validation.set_message(f"<b>This file cannot be analysed.</b> {escape(message)}", "danger")
         self.warnings.hide()
         self.update_state()
@@ -205,34 +277,26 @@ class NewAnalysisPage(Page):
 
     def update_state(self, *_args) -> None:
         busy = self.c.busy
-        primary = self.c.models[PRIMARY_KEY]
-        name = MODEL_SPECS[PRIMARY_KEY].display_name
-        failed_load = self.validation.property("banner") == "danger" and self.loading_path is None
-        if primary.state is ModelState.FAILED:
-            hint = f"{name} could not be loaded, so analysis is unavailable. See the Dashboard for details."
-        elif not self.c.primary_ready:
-            hint = f"Waiting for {name} to finish loading…"
+        engine = self.c.engine_state
+        if engine == "failed":
+            hint = "Analysis is unavailable: the analysis engine could not be started."
+        elif engine == "starting":
+            hint = "Preparing the analysis engine…"
         elif self.loading_path is not None:
             hint = "Checking the file…"
-        elif busy:
+        elif busy and self.image is not None:
             hint = "Analysing… this usually takes a few seconds."
         elif self.image is None:
-            hint = "Choose a different file." if failed_load else "Select a valid image to enable analysis."
+            hint = "Choose a different file." if self.validation.isVisibleTo(self) else ""
         else:
-            hint = f"Ready: {name} (primary) and the ResNet-50 baseline will classify this image."
-        self.model_hint.setText(hint)
-        selected = self.image is not None or self.loading_path is not None or failed_load
-        self.steps.set_step("select", "done" if selected else "active")
-        self.steps.set_step("check", "active" if self.loading_path is not None else
-                            "done" if self.image is not None else "failed" if failed_load else "pending")
-        self.steps.set_step("models", "done" if self.c.primary_ready else
-                            "failed" if primary.state is ModelState.FAILED else "active")
-        analysing = busy and self.image is not None and self.loading_path is None and self.c.primary_ready
-        r = self.c.result
-        analysed = self.image is not None and r is not None and r.image.file_sha256 == self.image.file_sha256
-        self.steps.set_step("analyse", "active" if analysing else "done" if analysed else "pending",
-                            "Analysis — result shown in Results" if analysed and not analysing else "Analysis")
-        self.progress.setVisible(busy or self.loading_path is not None)
+            hint = ""
+        self.state_hint.setText(hint)
+        self.state_hint.setVisible(bool(hint))
+        has_selection = self.image is not None or self.loading_path is not None or self.validation.isVisibleTo(self)
+        self.choose_button.setVisible(has_selection)
+        self.progress.setVisible(busy and (self.loading_path is not None or self.image is not None))
         self.analyze_button.setEnabled(self.image is not None and self.c.primary_ready and not busy)
         self.drop.browse.setEnabled(not busy)
+        self.choose_button.setEnabled(not busy)
         self.drop.setAcceptDrops(not busy)
+        self.current_button.setVisible(self.c.result is not None)

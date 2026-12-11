@@ -79,8 +79,8 @@ def _analyse_and_save(qtbot, w, c, path) -> int:
     qtbot.waitUntil(page.analyze_button.isEnabled, timeout=30_000)
     page.analyze_button.click()
     qtbot.waitUntil(lambda: c.result is not None and c.result.image.file_name == path.name
-                    and w.current_page() == "results", timeout=120_000)
-    results = w.pages["results"]
+                    and w.current_page() == "workspace", timeout=120_000)
+    results = w.pages["workspace"]
     qtbot.waitUntil(results.save_button.isEnabled, timeout=60_000)
     results.save_button.click()
     qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)
@@ -194,7 +194,7 @@ def test_history_search_delete_and_delete_all(qa_window, qtbot, phantom_file, mo
     qtbot.waitUntil(lambda: page.stack.currentIndex() == 1, timeout=5_000)    # empty state
     assert not page.delete_all_button.isEnabled()
     assert c.result.record_id is None                         # the open analysis is no longer marked as saved
-    results = w.pages["results"]
+    results = w.pages["workspace"]
     qtbot.waitUntil(results.save_button.isEnabled, timeout=30_000)
     assert results.save_button.text() == "Save to history"
     results.save_button.click()                               # and it can be saved again under a new id
@@ -209,35 +209,36 @@ def test_reopen_saved_analysis_after_original_moved(qa_window, qtbot, phantom_fi
     phantom_file.rename(tmp_path / "moved_away.png")
     c.result = None
     c.resultChanged.emit()
-    c.open_saved(rid, "explain")
+    c.open_saved(rid)
     qtbot.waitUntil(lambda: c.result is not None and c.result.record_id == rid
-                    and w.current_page() == "explain", timeout=30_000)
-    page = w.pages["explain"]
+                    and w.current_page() == "workspace", timeout=30_000)
+    page = w.pages["workspace"]
     qtbot.waitUntil(lambda: page.view is not None and not page.pending, timeout=60_000)
-    assert "not available or has changed" in page.orig_card.subtitle_label.text()
+    assert "original file has moved or changed" in page.view_caption.text()
     assert page.view.overlay_original is None and page.view.overlay_input.shape == (256, 256, 3)
     assert errors == []
 
 
-# -- Explainability: rapid switching ends on the last selection ------------------------------------
+# -- Heatmap: rapid switching ends on the last selection ---------------------------------------------
 def test_rapid_gradcam_switching_shows_the_last_request(qa_window, qtbot, phantom_file):
+    from brainmri.core.labels import display_name
     w, c, errors = qa_window
     _analyse_and_save(qtbot, w, c, phantom_file)
-    page = w.pages["explain"]
-    w.navigate("explain")
+    page = w.pages["workspace"]
+    page.image_mode.set_current("side")
     qtbot.waitUntil(lambda: page.view is not None and not page.pending, timeout=60_000)
     # Fire changes without waiting for the background work in between.
-    page.model_select.set_current("resnet50")
+    page.source_link.click()                                  # second opinion's heatmap
     page.set_target(0)
     page.set_target(3)
     page.opacity.setValue(70)
-    page.model_select.set_current("convnextv2_tiny")
+    page.source_link.click()                                  # back to the main heatmap
     page.set_target(2)
     qtbot.waitUntil(lambda: not page.pending and page.view is not None
                     and page.view.cam.model_key == "convnextv2_tiny" and page.view.cam.target_index == 2
                     and abs(page.view.alpha - 0.7) < 1e-9 and not c.busy, timeout=120_000)
-    assert page.target.currentData() == 2 and page.model_select.current() == "convnextv2_tiny"
-    assert CLASSES[2] in page.status.text().lower().replace(" ", "")
+    assert page.target.currentData() == 2 and page.source_link.text() == "Show its heatmap"
+    assert f"heatmap for {display_name(CLASSES[2])}" in page.view_caption.text()
     assert errors == []
 
 
@@ -249,8 +250,7 @@ def test_exports_into_a_missing_directory_report_errors(qa_window, qtbot, phanto
     assert c.export_pdf(str(missing / "report.pdf"))
     qtbot.waitUntil(lambda: len(errors) == 1, timeout=60_000)
     assert errors[0][0] == "PDF export failed" and "does not exist" in errors[0][1]
-    page = w.pages["explain"]
-    w.navigate("explain")
+    page = w.pages["workspace"]
     qtbot.waitUntil(lambda: page.view is not None and not page.pending, timeout=60_000)
     assert page.save_visualization_to(str(missing / "cam.png"))
     qtbot.waitUntil(lambda: len(errors) == 2, timeout=60_000)
@@ -259,18 +259,23 @@ def test_exports_into_a_missing_directory_report_errors(qa_window, qtbot, phanto
 
 
 # -- Layout at the minimum window size --------------------------------------------------------------
-def test_dashboard_card_text_is_not_clipped_at_minimum_size(qa_window, qtbot):
+def test_card_text_is_not_clipped_at_minimum_size(qa_window, qtbot, phantom_file):
     from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QLabel
 
     from brainmri.ui.widgets.basic import Card
-    w, _c, _errors = qa_window
+    w, c, _errors = qa_window
+    _analyse_and_save(qtbot, w, c, phantom_file)
     w.resize(w.minimumSize())
-    w.navigate("dashboard")
-    qtbot.wait(300)
-    page = w.pages["dashboard"]
+    cards = []
+    for key in ("new", "workspace", "performance", "settings"):
+        w.navigate(key)
+        qtbot.wait(300)
+        cards += [(key, card) for card in w.pages[key].findChildren(Card) if card.isVisible()]
     clipped = []
-    for card in page.findChildren(Card):
+    for key, card in cards:
+        w.navigate(key)
+        qtbot.wait(50)
         if not card.isVisible():
             continue
         for lab in card.findChildren(QLabel):
@@ -280,43 +285,47 @@ def test_dashboard_card_text_is_not_clipped_at_minimum_size(qa_window, qtbot):
             too_narrow = lab.minimumSizeHint().width() > lab.width()       # unbreakable text cut off
             too_short = lab.wordWrap() and lab.heightForWidth(lab.width()) > lab.height()   # wrapped lines cut off
             if left + lab.width() > card.width() or too_narrow or too_short:
-                clipped.append(lab.text())
+                clipped.append(f"{key}: {lab.text()}")
     assert clipped == []
 
 
 @pytest.mark.parametrize("size", [(1024, 680), (1366, 768), (1920, 1080)])
 def test_pages_fit_the_window_without_page_scrolling(qa_window, qtbot, phantom_file, size):
-    """Fixed layout: at each size no page (or tab) needs its fallback scroll bar, nothing overflows sideways,
-    and the main buttons are inside the window."""
+    """Fixed layout: at each size no screen (or view mode) needs its fallback scroll bar, nothing overflows
+    sideways, the main buttons are inside the window, and from 1366 x 768 up no panel scrolls either."""
     from PySide6.QtCore import QPoint, QRect
 
-    from brainmri.ui.main_window import NAV_ITEMS
+    from brainmri.ui.widgets.basic import ScrollPanel
     w, c, _errors = qa_window
     _analyse_and_save(qtbot, w, c, phantom_file)
     w.resize(*size)
     if size == (1024, 680):
         assert (w.width(), w.height()) == size          # the minimum window size is reachable
-    key_buttons = {"dashboard": ["new_button"], "new": ["analyze_button"], "results": ["save_button", "pdf_button"],
+    key_buttons = {"new": ["analyze_button"], "workspace": ["new_button", "save_button", "pdf_button"],
                    "history": ["open_button", "delete_all_button"], "settings": ["apply_button"]}
+    strict = size[0] >= 1366 and size[1] >= 768
     problems = []
-    for key, _text, _icon in NAV_ITEMS:
+    for key in w.pages:
         w.navigate(key)
         qtbot.wait(200)
         page = w.pages[key]
-        tabs = getattr(page, "tabs", None)
-        for t in range(tabs.count() if tabs is not None else 1):
-            if tabs is not None:
-                tabs.setCurrentIndex(t)
-                qtbot.wait(120)
-            where = f"{key}/{tabs.tabText(t)}" if tabs is not None else key
+        modes = ["image", "heatmap", "side"] if key == "workspace" else [None]
+        for mode in modes:
+            if mode is not None:
+                page.image_mode.set_current(mode)
+                qtbot.wait(200)
+            where = f"{key}/{mode}" if mode else key
             if page.page_scrolls():
                 sa = page.scroll_area
                 problems.append(f"{where}: page scrolls by {sa.verticalScrollBar().maximum()} px (viewport "
                                 f"{sa.viewport().height()} px, minimum {sa.widget().minimumSizeHint().height()} px)")
             if page.content_overflows() or page.horizontalScrollBar().isVisible():
                 problems.append(f"{where}: horizontal overflow")
-        if tabs is not None:
-            tabs.setCurrentIndex(0)
+            if strict:
+                problems += [f"{where}: a panel scrolls" for p in page.findChildren(ScrollPanel)
+                             if p.isVisible() and p.scrolls()]
+        if key == "workspace":
+            page.image_mode.set_current("image")
         for name in key_buttons.get(key, []):
             b = getattr(page, name)
             rect = QRect(b.mapTo(w, QPoint(0, 0)), b.size())
@@ -346,29 +355,59 @@ def test_history_thumbnails_and_missing_original_file(qa_window, qtbot, phantom_
     assert page.preview.image() is not None
     assert c.history.count() == 1                      # nothing was deleted or changed
     page.open_selected()
-    qtbot.waitUntil(lambda: w.current_page() == "results" and c.result.record_id == rid, timeout=60_000)
+    qtbot.waitUntil(lambda: w.current_page() == "workspace" and c.result.record_id == rid, timeout=60_000)
 
 
-# -- Model comparison: agreement indicator and missing baseline (FR-7) -------------------------------
-def test_comparison_agreement_indicator_and_missing_baseline(qa_window, qtbot, phantom_file):
+# -- Second opinion: agreement indicator and missing second analysis (FR-7) --------------------------
+def test_second_opinion_indicator_and_missing_second_analysis(qa_window, qtbot, phantom_file):
     from dataclasses import replace
-
-    from PySide6.QtWidgets import QLabel
 
     from brainmri.core.model_specs import BASELINE_KEY, PRIMARY_KEY
     w, c, errors = qa_window
     _analyse_and_save(qtbot, w, c, phantom_file)
-    page = w.pages["compare"]
-    w.navigate("compare")
+    page = w.pages["workspace"]
     r = c.result
-    expected = "Models agree" if r.models_agree else "Models disagree"
+    expected = "Agrees" if r.models_agree else "Differs"
     qtbot.waitUntil(lambda: page.agree_pill.text() == expected, timeout=10_000)
-    assert page.baseline_missing.isHidden()
-    assert "one image cannot show which model is better" in " ".join(lab.text() for lab in page.findChildren(QLabel))
-    # An analysis without a baseline prediction (e.g. ResNet-50 failed to load) is labelled, not hidden.
+    assert page.source_link.isVisible()
+    assert ("also indicates" if r.models_agree else "instead") in page.agree_text.text()
+    # An analysis without a second opinion (e.g. it failed to start) is labelled, not hidden.
     c.result = replace(r, predictions={PRIMARY_KEY: r.primary}, record_id=None, gradcams=dict(r.gradcams))
     c.resultChanged.emit()
     qtbot.waitUntil(lambda: page.agree_pill.text() == "Not available", timeout=10_000)
-    assert not page.baseline_missing.isHidden() and "not available" in page.baseline_missing.text.text()
+    assert "not available" in page.agree_text.text() and not page.source_link.isVisible()
     assert BASELINE_KEY not in c.result.predictions
+    assert errors == []
+
+
+# -- Plain language: no model internals on the ordinary screens ---------------------------------------
+def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_file):
+    """Every screen, view mode, the menus and the About dialog are free of architecture names and ML jargon;
+    the developer diagnostics window (hidden shortcut) still shows them."""
+    from PySide6.QtWidgets import QLabel
+
+    from brainmri.ui.text import find_technical_terms, has_technical_term
+    w, c, errors = qa_window
+    _analyse_and_save(qtbot, w, c, phantom_file)
+    found = []
+    for key in w.pages:
+        w.navigate(key)
+        qtbot.wait(150)
+        page = w.pages[key]
+        for mode in (["image", "heatmap", "side"] if key == "workspace" else [None]):
+            if mode:
+                page.image_mode.set_current(mode)
+                qtbot.wait(150)
+            found += [f"{key}/{mode}: {t}" for t in find_technical_terms(w)]
+    menu_texts = [a.text() for m in w.menuBar().actions() for a in m.menu().actions()]
+    found += [f"menu: {t}" for t in menu_texts if has_technical_term(t)]
+    about = w.show_about()
+    found += [f"about: {t}" for t in find_technical_terms(about)]
+    about.close()
+    assert found == []
+    assert "ConvNeXt" not in w.status_text.text() and "ResNet" not in w.status_text.text()
+    diag = w.show_diagnostics()
+    texts = " ".join(lab.text() for lab in diag.findChildren(QLabel))
+    assert "ConvNeXt V2 Tiny" in texts and "ResNet-50" in texts
+    diag.close()
     assert errors == []

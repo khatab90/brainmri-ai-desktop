@@ -8,9 +8,9 @@
 
 BrainMRI AI is a Windows desktop application that classifies a 2-D brain MRI slice as **glioma**,
 **meningioma**, **no tumor** or **pituitary tumor**. It runs the project's fine-tuned **ConvNeXt V2 Tiny**
-model (primary) next to a fine-tuned **ResNet-50** baseline, explains predictions with **Grad-CAM**, and shows
-how both models performed on their original held-out test set. Everything runs locally; no image or result
-leaves the computer.
+model (primary) next to a fine-tuned **ResNet-50** baseline (shown as the "second opinion"), explains predictions
+with **Grad-CAM** heatmaps, and shows how the analysis performed on its original held-out test set. Everything
+runs locally; no image or result leaves the computer.
 
 ## Download
 
@@ -26,24 +26,26 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
 
 ## Features
 
-- **Dashboard** — number of saved analyses, the last analysis, model readiness, recent analyses with thumbnails.
-- **New analysis** — open or drag in a PNG, JPEG or BMP slice. The file is validated (format, size, decoding)
-  and read, never modified; a step-by-step status shows what happens.
-- **Results** — the image large (MRI or Grad-CAM view), predicted class, softmax probabilities of all four
-  classes; inference time and device in a collapsible details section.
-- **Explainability** — Grad-CAM for either model and any target class, overlaid on the original image, with
-  adjustable opacity and PNG export.
-- **Model comparison** — both models on the current image, plus their test-set metrics and a paired McNemar test.
-- **Evaluation metrics** — accuracy, macro precision/recall/F1, ROC-AUC (one-vs-rest), confusion matrices, ROC and
-  training curves on the original held-out test split (1,042 images), recomputed from the saved per-image
-  predictions and cross-checked against the saved results.
-- **History** — saved analyses in a local SQLite database with thumbnails, search, class filter, PDF export and
-  deletion; original images that were moved or deleted are reported as missing.
-- **Settings** — inference device and the locations of the log, data and settings files.
-- The window layout is fixed: sidebar, page header and status bar stay in place, and long content scrolls inside
-  its own panel, table or tab. Every page fits windows from 1024 × 680 up.
-- **PDF report** — input, prediction, baseline comparison, Grad-CAM, model information and model-level
-  evaluation, with the disclaimer.
+- **New Analysis** (the start screen) — drag a PNG, JPEG or BMP slice onto the drop zone or use **Browse Files**.
+  The file is validated (format, size, decoding) and only read, never modified. The latest saved analyses are
+  listed next to it.
+- **Analysis workspace** — the image with an **Image / Heatmap / Side by side** switch, the result and its
+  confidence, scores for all four groups, and a **second opinion**: whether an independent second analysis
+  (the baseline model) agrees. The heatmap can be shown for any group, with adjustable opacity, and saved as PNG.
+- **Analysis History** — saved analyses in a local SQLite database with thumbnails, search, result filter, PDF
+  export and deletion; original images that were moved or deleted are reported as missing.
+- **Model Performance** — how the analysis performed on the 1,042 held-out test images, in plain language:
+  overall accuracy with its 95 % range, results by group and where mistakes happened, plus what the figures do
+  not show. All values are recomputed from the stored per-image results at start-up and checked against the
+  saved evaluation.
+- **Settings** — processing device and the data and log locations. **Help** has About and the licences.
+- **PDF report** — result, scores, second-opinion agreement, image and heatmap, overall performance and the
+  disclaimer.
+- The screens use plain language and do not show model names or training details. Developers open the full
+  technical evaluation (per-model metrics, ROC curves, training curves, model comparison, checksums, datasets)
+  with `Ctrl+Shift+D`.
+- The window layout is fixed: sidebar, page header and status bar stay in place, and every primary screen fits
+  1366 × 768 without scrolling (checked from 1024 × 680 up to 1920 × 1080).
 - CUDA is used automatically when a CUDA build of PyTorch and an NVIDIA GPU are available; otherwise the CPU.
   The packaged Windows build contains CPU PyTorch (see [Limitations](#limitations)).
 
@@ -68,13 +70,14 @@ channels and ImageNet-normalized — identical to training. Inference runs in FP
 
 ## Installation and use
 
-1. Run the installer (or unzip the portable package) and start **BrainMRI AI**.
-2. Wait until both models show **Ready** in the sidebar (a few seconds).
-3. **New Analysis → Browse…** (or drag a file in), then **Analyze**.
-4. Review **Results**, **Explainability** and **Model Comparison**; **Save to history** or **Export PDF report**.
+1. Run the installer (or unzip the portable package). The installer adds a **BrainMRI AI** shortcut to the
+   desktop and the Start menu (the desktop shortcut can be unticked during installation).
+2. Start **BrainMRI AI**; it opens on **New Analysis**. The sidebar shows **Ready** after a few seconds.
+3. Drag an image onto the drop zone or click **Browse Files**, then **Analyze image**.
+4. Review the result, the heatmap and the second opinion; **Save to history** or **Export report** as PDF.
 
-Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export PDF,
-`Ctrl+1` … `Ctrl+9` switch pages.
+Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export report,
+`Ctrl+1` … `Ctrl+4` switch screens, `Ctrl+Shift+D` developer diagnostics.
 
 ### Data stored on your computer
 
@@ -124,11 +127,11 @@ uv sync --frozen --group build
 uv run pyinstaller packaging/brainmri.spec --noconfirm
 uv run python packaging/collect_licenses.py dist/BrainMRI-AI/licenses
 uv run python packaging/verify_bundle.py dist/BrainMRI-AI
-ISCC.exe /DAppVersion=0.1.0 /DSourceDir=dist\BrainMRI-AI /DOutputDir=release packaging\installer.iss
+ISCC.exe /DAppVersion=0.3.0 /DSourceDir=dist\BrainMRI-AI /DOutputDir=release packaging\installer.iss
 ```
 
 The CI workflow additionally runs the self-test and UI smoke test on the packaged executable, installs and
-uninstalls the installer silently, and on a `v*` tag publishes the release with SHA-256 checksums.
+uninstalls the installer silently (checking that the desktop shortcut is created and removed), and on a `v*` tag publishes the release with SHA-256 checksums.
 
 Project layout: `src/brainmri/core` (preprocessing, models, inference, Grad-CAM, metrics), `services` (analysis,
 PDF reports), `storage` (SQLite history), `ui` (PySide6), `resources` (model manifest, evaluation files, icons);

@@ -56,10 +56,8 @@ _PATHS: dict[str, str] = {
 ICON_NAMES: tuple[str, ...] = tuple(_PATHS)
 
 APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="#1D4C9A"/><stop offset="1" stop-color="#0B1A2E"/></linearGradient></defs>
-<rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
-<g fill="none" stroke="#6E9BFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+<rect x="8" y="8" width="240" height="240" rx="40" fill="#123B50"/>
+<g fill="none" stroke="#3FBFC4" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
 <path d="M42 86V64a22 22 0 0 1 22-22h22M170 42h22a22 22 0 0 1 22 22v22"/>
 <path d="M214 170v22a22 22 0 0 1-22 22h-22M86 214H64a22 22 0 0 1-22-22v-22"/>
 </g>
@@ -69,7 +67,6 @@ APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
 <path d="M104 84c-14 14 6 26-8 42s8 30-4 46" stroke-width="8"/>
 <path d="M152 84c14 14-6 26 8 42s-8 30 4 46" stroke-width="8"/>
 </g>
-<circle cx="154" cy="150" r="14" fill="#F5A524"/>
 </svg>"""
 
 
@@ -97,7 +94,7 @@ _SIZES = (16, 18, 20, 24, 32, 48)
 
 
 @lru_cache(maxsize=256)
-def icon(name: str, color: str, checked_color: str | None = None, disabled_color: str = "#A3AEC2") -> QIcon:
+def icon(name: str, color: str, checked_color: str | None = None, disabled_color: str = "#94A3B0") -> QIcon:
     """A line icon in ``color`` (``checked_color`` for checked buttons), sharp at 1x and 2x."""
     ic = QIcon()
     variants = [(color, QIcon.Mode.Normal, QIcon.State.Off), (disabled_color, QIcon.Mode.Disabled, QIcon.State.Off)]

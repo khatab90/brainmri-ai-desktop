@@ -40,9 +40,10 @@ class DataTable(QWidget):
     """Read-only table built from word-wrapping labels: grows with its content, never scrolls sideways."""
 
     def __init__(self, headers: Sequence[str], *, stretch: Sequence[int] | None = None,
-                 numeric_from: int = 1, parent: QWidget | None = None):
+                 numeric_from: int = 1, tooltips: dict[int, str] | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self._headers = list(headers)
+        self._tooltips = dict(tooltips or {})
         self._numeric_from = numeric_from
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
@@ -56,6 +57,8 @@ class DataTable(QWidget):
         for c, h in enumerate(self._headers):
             cell = label(h, "body")
             cell.setProperty("cell", "th")
+            if c in self._tooltips:
+                cell.setToolTip(self._tooltips[c])
             if c >= self._numeric_from:
                 cell.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self._grid.addWidget(cell, 0, c)
@@ -80,7 +83,7 @@ class DataTable(QWidget):
 class ProbabilityBars(QWidget):
     """Horizontal bars for class probabilities; the highlighted (predicted) row uses the primary colour."""
 
-    ROW_H = 34
+    ROW_H = 30
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)

@@ -40,3 +40,12 @@ def user_data_dir() -> Path:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / APP_ID.lower()
     base.mkdir(parents=True, exist_ok=True)
     return base
+
+
+def licenses_dir() -> Path | None:
+    """Folder with the licence texts: ``licenses`` next to the packaged executable, or the source checkout root."""
+    if getattr(sys, "frozen", False):
+        folder = Path(sys.executable).parent / "licenses"
+    else:
+        folder = Path(__file__).resolve().parents[2]
+    return folder if (folder / "LICENSE").is_file() else None

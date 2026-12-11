@@ -16,15 +16,17 @@ from brainmri.core.errors import ReportError
 from brainmri.core.evaluation import EvaluationBundle
 from brainmri.core.gradcam import overlay
 from brainmri.core.labels import CLASSES, display_name
-from brainmri.core.metrics import SIGNIFICANCE_LEVEL
-from brainmri.core.model_specs import MODEL_SPECS, PRIMARY_KEY
+from brainmri.core.model_specs import PRIMARY_KEY
 from brainmri.services.analysis import AnalysisResult, AnalysisService
 
 DISCLAIMER = (
     "Research and education use only. This software is not a medical device and has not been clinically "
-    "validated. Its outputs are model predictions, not diagnoses, and must not be used for clinical decisions. "
-    "Confidence scores are softmax outputs and are not calibrated clinical probabilities. The models may fail on "
-    "images from other scanners, protocols or populations, and on images that are not brain MRI slices.")
+    "validated. Its results are not diagnoses and must not be used for clinical decisions. Confidence shows how "
+    "strongly the analysis favours a result; it is not the probability that the result is correct. Results can be "
+    "wrong for images from other scanners, protocols or populations, and for images that are not brain MRI "
+    "slices.")
+HEATMAP_TEXT = ("Warmer colours mark the image regions that most influenced the result. The heatmap does not "
+                "outline a tumor and does not show that the result is correct.")
 
 
 def _qimage(arr: np.ndarray) -> QImage:
@@ -41,24 +43,24 @@ def _e(s) -> str:
 
 
 CSS = """
-body { font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 9.5pt; color: #1b2433; }
-h1 { font-size: 17pt; color: #0b2545; margin: 0; }
-h2 { font-size: 12pt; color: #13315c; margin-top: 14px; margin-bottom: 4px; border-bottom: 1px solid #c9d3e3; }
-.sub { color: #5a6b85; font-size: 9pt; }
+body { font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 9.5pt; color: #263746; }
+h1 { font-size: 17pt; color: #123B50; margin: 0; }
+h2 { font-size: 12pt; color: #123B50; margin-top: 14px; margin-bottom: 4px; border-bottom: 1px solid #C5D2DA; }
+.sub { color: #5E6E80; font-size: 9pt; }
 .disc { background-color: #fff4e5; color: #6b3d00; padding: 6px; border: 1px solid #f0c27a; font-size: 8.5pt; }
 table.grid { border-collapse: collapse; }
-table.grid td, table.grid th { border: 1px solid #c9d3e3; padding: 3px 6px; }
-table.grid th { background-color: #e8eef7; color: #0b2545; text-align: left; }
-.pred { font-size: 13pt; font-weight: bold; color: #0b2545; }
-.note { color: #5a6b85; font-size: 8.5pt; }
+table.grid td, table.grid th { border: 1px solid #C5D2DA; padding: 3px 6px; }
+table.grid th { background-color: #EFF4F7; color: #123B50; text-align: left; }
+.pred { font-size: 13pt; font-weight: bold; color: #123B50; }
+.note { color: #5E6E80; font-size: 8.5pt; }
 """
 
 
 def build_report_html(result: AnalysisResult, service: AnalysisService, evaluation: EvaluationBundle | None,
                       doc: QTextDocument) -> str:
+    """Plain-language report: no model names, layers, file hashes or training details (those stay internal)."""
     img = result.image
     p = result.primary
-    primary_spec = MODEL_SPECS[PRIMARY_KEY]
     target = p.predicted_index
     cam = service.gradcam(result, PRIMARY_KEY, target)
     doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("img://input"), _qimage(img.gray256))
@@ -66,89 +68,57 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, evaluati
                     _qimage(overlay(img.gray256, cam.cam)))
     now = dt.datetime.now().astimezone()
     created = dt.datetime.fromisoformat(result.created_at).astimezone()
+    saved = f"Analysis #{result.record_id}" if result.record_id else "Analysis (not saved)"
     parts = [f"<html><head><style>{CSS}</style></head><body>",
              f"<h1>{_e(APP_NAME)} — Analysis Report</h1>",
-             f"<p class='sub'>Generated {_e(now.strftime('%Y-%m-%d %H:%M %Z'))} · {_e(APP_NAME)} {_e(__version__)}"
-             f" · Analysis {'#' + str(result.record_id) if result.record_id else '(not saved)'} performed "
-             f"{_e(created.strftime('%Y-%m-%d %H:%M %Z'))}</p>",
+             f"<p class='sub'>{_e(saved)} · analysed {_e(created.strftime('%Y-%m-%d %H:%M %Z'))} · report "
+             f"generated {_e(now.strftime('%Y-%m-%d %H:%M %Z'))} · {_e(APP_NAME)} {_e(__version__)}</p>",
              f"<p class='disc'><b>Disclaimer.</b> {_e(DISCLAIMER)}</p>",
-             "<h2>1. Input image</h2>",
-             "<table><tr><td valign='top'><img src='img://input' width='190' height='190'></td><td valign='top'>",
-             "<table class='grid'>",
-             f"<tr><th>File name</th><td>{_e(img.file_name)}</td></tr>",
-             f"<tr><th>Original size</th><td>{img.width} × {img.height} px</td></tr>",
-             f"<tr><th>SHA-256</th><td><span style='font-size:7.5pt'>{_e(img.file_sha256)}</span></td></tr>",
-             "<tr><th>Preprocessing</th><td>8-bit grayscale, centred zero-padding to a square, Lanczos resize to "
-             "256 px, resize to 224 px, 3-channel ImageNet normalisation (identical to training)</td></tr>",
-             "</table></td></tr></table>"]
-    if img.warnings:
-        parts.append("<p class='note'><b>Input warnings:</b> " + _e(" ".join(img.warnings)) + "</p>")
-    parts += ["<h2>2. Prediction — primary model</h2>",
-              f"<p class='pred'>{_e(display_name(p.predicted_index))} — {p.confidence:.1%}</p>",
-              f"<p class='sub'>{_e(primary_spec.display_name)} · device {_e(result.device_label or p.device)} · "
-              "inference "
-              f"{p.inference_ms:.0f} ms (+ {p.preprocess_ms:.0f} ms preprocessing)</p>",
-              "<table class='grid'><tr><th>Class</th><th>Softmax score</th></tr>"]
+             "<h2>1. Result</h2>",
+             f"<p class='pred'>{_e(display_name(p.predicted_index))} — confidence {p.confidence:.1%}</p>",
+             "<table class='grid'><tr><th>Group</th><th>Score</th></tr>"]
     for i, c in enumerate(CLASSES):
         b = " style='font-weight:bold'" if i == p.predicted_index else ""
-        parts.append(f"<tr{b}><td>{_e(display_name(c))}</td><td>{p.probabilities[i]:.4f}</td></tr>")
+        parts.append(f"<tr{b}><td>{_e(display_name(c))}</td><td>{p.probabilities[i]:.1%}</td></tr>")
     parts.append("</table>")
     base = result.baseline
-    parts.append("<h2>3. Baseline comparison — same image</h2>")
     if base is None:
-        parts.append("<p>The ResNet-50 baseline was not available for this analysis.</p>")
+        parts.append("<p><b>Second opinion:</b> not available for this analysis.</p>")
+    elif result.models_agree:
+        parts.append(f"<p><b>Second opinion: agrees.</b> An independent second analysis also indicates "
+                     f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence). Agreement does "
+                     "not prove that the result is correct.</p>")
     else:
-        parts.append("<table class='grid'><tr><th>Class</th><th>ConvNeXt V2 Tiny</th><th>ResNet-50</th></tr>")
-        for i, c in enumerate(CLASSES):
-            parts.append(f"<tr><td>{_e(display_name(c))}</td><td>{p.probabilities[i]:.4f}</td>"
-                         f"<td>{base.probabilities[i]:.4f}</td></tr>")
-        verdict = "agree" if result.models_agree else "disagree"
-        parts.append(f"</table><p>The two models <b>{verdict}</b> on this image (ResNet-50: "
-                     f"{_e(display_name(base.predicted_index))}, {base.confidence:.1%}). Agreement between models "
-                     "does not establish that the prediction is correct, and a single image says nothing about "
-                     "which model is better.</p>")
-    parts += ["<h2>4. Grad-CAM explanation</h2>",
-              "<table><tr><td valign='top'><img src='img://cam' width='230' height='230'></td><td valign='top'>",
-              "<table class='grid'>",
-              f"<tr><th>Model</th><td>{_e(primary_spec.display_name)}</td></tr>",
-              f"<tr><th>Predicted class</th><td>{_e(display_name(cam.predicted_index))}</td></tr>",
-              f"<tr><th>Target class of the map</th><td>{_e(display_name(cam.target_index))}</td></tr>",
-              f"<tr><th>Target layer</th><td>{_e(cam.layer)}</td></tr>",
-              "</table><p class='note'>Warm colours mark regions whose activations most increased the target "
-              "class score (7 × 7 resolution, upsampled). Grad-CAM is a coarse attribution method; it does not "
-              "prove the model's reasoning or clinical validity.</p></td></tr></table>"]
+        parts.append(f"<p><b>Second opinion: differs.</b> An independent second analysis indicates "
+                     f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence) instead. Treat "
+                     "this result with extra caution.</p>")
+    parts += ["<h2>2. Image and heatmap</h2>",
+              "<table><tr><td valign='top'><img src='img://input' width='220' height='220'></td>"
+              "<td valign='top'><img src='img://cam' width='220' height='220'></td></tr>",
+              "<tr><td class='note'>Analysed image (256 × 256 px)</td>"
+              f"<td class='note'>Heatmap for {_e(display_name(cam.target_index))}</td></tr></table>",
+              f"<p class='note'>{_e(HEATMAP_TEXT)}</p>"]
     if cam.is_uniform:
-        parts.append("<p class='note'>The map is uniform (no positive evidence found at the target layer).</p>")
-    parts.append("<h2>5. Model information</h2><table class='grid'><tr><th>Model</th><th>Architecture (timm)</th>"
-                 "<th>Selected epoch</th><th>Weights SHA-256 (app file)</th></tr>")
-    for key in result.predictions:
-        lm = service.registry.loaded(key, service.device.device)
-        spec = MODEL_SPECS[key]
-        sha = lm.sha256[:16] + "…" if lm else "n/a"
-        epoch = lm.metadata.get("epoch", "?") if lm else "?"
-        parts.append(f"<tr><td>{_e(spec.display_name)} ({spec.role})</td><td>{_e(spec.timm_name)}</td>"
-                     f"<td>{_e(epoch)}</td><td>{_e(sha)}</td></tr>")
-    parts.append("</table>")
+        parts.append("<p class='note'>This heatmap is blank: no region stood out, so it carries no location "
+                     "information.</p>")
+    parts += ["<table class='grid'>",
+              f"<tr><th>File name</th><td>{_e(img.file_name)}</td></tr>",
+              f"<tr><th>Image size</th><td>{img.width} × {img.height} px</td></tr>",
+              "</table>"]
+    if img.warnings:
+        parts.append("<p class='note'><b>Image notes:</b> " + _e(" ".join(img.warnings)) + "</p>")
     if evaluation is not None:
-        parts += ["<h2>6. Model-level evaluation (held-out test set — not about this image)</h2>",
-                  f"<p class='note'>These dataset-level figures describe each model on the original untouched test "
-                  f"split (n = {evaluation.n_test} images, split manifest SHA-256 "
-                  f"{_e(evaluation.split_manifest_sha256[:16])}…). They are recomputed by the application from the "
-                  "saved per-image test predictions and do not indicate how reliable the prediction above is for "
-                  "this particular image.</p>",
-                  "<table class='grid'><tr><th>Model</th><th>Accuracy</th><th>Macro F1</th>"
-                  "<th>ROC-AUC (OvR, macro)</th></tr>"]
-        for key, ev in evaluation.models.items():
-            m = ev.metrics
-            auc = f"{m.roc_auc_ovr_macro:.4f}" if m.roc_auc_ovr_macro is not None else "undefined"
-            parts.append(f"<tr><td>{_e(MODEL_SPECS[key].display_name)}</td><td>{m.accuracy:.4f}</td>"
-                         f"<td>{m.macro_f1:.4f}</td><td>{auc}</td></tr>")
-        mc = evaluation.mcnemar
-        verdict = ("a statistically significant difference" if mc.significant()
-                   else "no statistically significant difference")
-        parts.append(f"</table><p class='note'>Paired McNemar exact test on the test set: {mc.only_a} images "
-                     f"correct only for ConvNeXt V2 Tiny, {mc.only_b} only for ResNet-50, p = {mc.p_value:.3g} "
-                     f"(α = {SIGNIFICANCE_LEVEL}) — {verdict}.</p>")
+        ev = evaluation.models[PRIMARY_KEY]
+        m = ev.metrics
+        correct = int(np.trace(np.asarray(m.confusion)))
+        ci = ev.saved_metrics.get("test", {}).get("ci95_bootstrap", {}).get("accuracy")
+        ci_text = f"; 95% range {ci[0]:.1%} to {ci[1]:.1%}" if ci else ""
+        parts += ["<h2>3. Overall performance (not about this image)</h2>",
+                  f"<p>On {m.n:,} held-out test images that were not used to build the analysis, it gave the "
+                  f"correct result for {correct:,} ({m.accuracy:.1%}{ci_text}). These figures describe the "
+                  "analysis in general; they do not indicate how reliable the result above is. They come from "
+                  "public research image collections and may be optimistic for images from other hospitals or "
+                  "scanners.</p>"]
     parts.append(f"<p class='disc'>{_e(DISCLAIMER)}</p></body></html>")
     return "".join(parts)
 

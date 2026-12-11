@@ -61,7 +61,7 @@ class Page(QWidget):
         self.header_bar = QFrame()
         self.header_bar.setObjectName("PageHeader")
         self._header = QHBoxLayout(self.header_bar)
-        self._header.setContentsMargins(Space.XXL, Space.L, Space.XXL, Space.L)
+        self._header.setContentsMargins(Space.XL, Space.M, Space.XL, Space.M)
         self._header.setSpacing(Space.L)
         titles = QVBoxLayout()
         titles.setSpacing(2)
@@ -85,7 +85,7 @@ class Page(QWidget):
         container = QWidget()
         container.setObjectName("PageBody")
         self._outer = FitLayout(container)
-        self._outer.setContentsMargins(Space.XXL, Space.XL, Space.XXL, Space.XL)
+        self._outer.setContentsMargins(Space.XL, Space.M, Space.XL, Space.M)
         self._outer.setSpacing(0)
         self.body = QVBoxLayout()
         self.body.setSpacing(Space.L)
@@ -96,7 +96,7 @@ class Page(QWidget):
     def resizeEvent(self, event) -> None:  # noqa: N802
         """Cap the readable width on very large windows by growing the side margins (header and body)."""
         super().resizeEvent(event)
-        side = max(Space.XXL, (self.width() - CONTENT_MAX_WIDTH) // 2)
+        side = max(Space.XL, (self.width() - CONTENT_MAX_WIDTH) // 2)
         for lay in (self._outer, self._header):
             m = lay.contentsMargins()
             if m.left() != side:

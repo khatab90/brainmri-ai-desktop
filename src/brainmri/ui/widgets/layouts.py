@@ -48,64 +48,6 @@ class _ItemListLayout(QLayout):
         raise NotImplementedError
 
 
-class ResponsiveGridLayout(_ItemListLayout):
-    """Equal-width columns; as many as fit with ``min_column_width`` (1..``max_columns``).
-
-    Items of one row share the row's height (the tallest item's height for the column width).
-    """
-
-    def __init__(self, parent: QWidget | None = None, *, min_column_width: int = 320, max_columns: int = 3,
-                 spacing: int = 24):
-        super().__init__(parent)
-        self._min_col = min_column_width
-        self._max_cols = max_columns
-        self._gap = spacing
-
-    def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
-        return Qt.Orientation.Horizontal
-
-    def columns_for(self, width: int) -> int:
-        n = len(self._visible())
-        fit = (width + self._gap) // (self._min_col + self._gap)
-        return max(1, min(self._max_cols, fit, max(n, 1)))
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        n = max(1, min(self._max_cols, len(self._visible())))
-        w = n * self._min_col + (n - 1) * self._gap
-        m = self.contentsMargins()
-        return QSize(w + m.left() + m.right(), self.heightForWidth(w + m.left() + m.right()))
-
-    def minimumSize(self) -> QSize:  # noqa: N802
-        widest = max((it.minimumSize().width() for it in self._visible()), default=0)
-        w = max(self._min_col, widest)
-        m = self.contentsMargins()
-        return QSize(w + m.left() + m.right(), 0)
-
-    @staticmethod
-    def _height(item: QLayoutItem, width: int) -> int:
-        h = item.heightForWidth(width) if item.hasHeightForWidth() else item.sizeHint().height()
-        return max(item.minimumSize().height(), min(h, item.maximumSize().height()))
-
-    def _arrange(self, rect: QRect, apply: bool) -> int:
-        inner, m = self._inner(rect)
-        items = self._visible()
-        if not items:
-            return m.top() + m.bottom()
-        cols = self.columns_for(inner.width())
-        col_w = (inner.width() - self._gap * (cols - 1)) / cols
-        y = inner.y()
-        for start in range(0, len(items), cols):
-            row = items[start:start + cols]
-            h = max(self._height(it, int(col_w)) for it in row)
-            if apply:
-                for j, it in enumerate(row):
-                    x0 = inner.x() + round(j * (col_w + self._gap))
-                    x1 = inner.x() + round(j * (col_w + self._gap) + col_w)
-                    it.setGeometry(QRect(x0, y, x1 - x0, h))
-            y += h + self._gap
-        return y - self._gap - rect.y() + m.bottom()
-
-
 class FlowLayout(_ItemListLayout):
     """Left-to-right flow that wraps onto new lines (toolbars, chips, action rows)."""
 

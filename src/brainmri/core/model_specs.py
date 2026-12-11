@@ -36,3 +36,7 @@ RESNET = ModelSpec(
 MODEL_SPECS: dict[str, ModelSpec] = {CONVNEXT.key: CONVNEXT, RESNET.key: RESNET}
 PRIMARY_KEY = CONVNEXT.key
 BASELINE_KEY = RESNET.key
+
+# Plain names shown to end users (screens, reports, exported images). Architecture names stay internal:
+# they appear only in logs, tests and the developer diagnostics window.
+USER_LABELS: dict[str, str] = {PRIMARY_KEY: "Primary analysis", BASELINE_KEY: "Second opinion"}
