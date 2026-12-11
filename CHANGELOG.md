@@ -25,8 +25,9 @@ All notable changes to this project are documented here. The format follows
   are still recomputed from the stored per-image results and checked at start-up.
 - The PDF report contains the result, scores, second-opinion agreement, the image and heatmap, overall performance
   (labelled as not being about the analysed image) and the disclaimer.
-- Settings reduced to processing device, data and log locations; **About** and the licences moved to the Help menu
-  (also reachable from Settings).
+- Settings reduced to processing, data and log locations; **About** and the licences moved to the Help menu
+  (also reachable from Settings). The processor / graphics card choice appears only when an NVIDIA graphics card
+  can actually be used; the Windows installer build always analyses on the CPU and says so in plain words.
 - Every primary screen fits 1366 × 768 without scrolling; checked from 1024 × 680 to 1920 × 1080.
 
 ### Added

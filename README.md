@@ -38,7 +38,8 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
   overall accuracy with its 95 % range, results by group and where mistakes happened, plus what the figures do
   not show. All values are recomputed from the stored per-image results at start-up and checked against the
   saved evaluation.
-- **Settings** — processing device and the data and log locations. **Help** has About and the licences.
+- **Settings** — where images are processed (the CPU / graphics card choice appears only when an NVIDIA card
+  can be used) and the data and log locations. **Help** has About and the licences.
 - **PDF report** — result, scores, second-opinion agreement, image and heatmap, overall performance and the
   disclaimer.
 - The screens use plain language and do not show model names or training details. Developers open the full

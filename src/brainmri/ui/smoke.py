@@ -145,7 +145,7 @@ class SmokeDriver:
 
     # Buttons that must stay visible (inside the window, not scrolled away) on each page.
     KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "save_button", "pdf_button"),
-                   "history": ("open_button", "delete_all_button"), "settings": ("apply_button",)}
+                   "history": ("open_button", "delete_all_button"), "settings": ("about_button",)}
     SCREENS = ("new", "workspace", "history", "performance", "settings")
 
     def _inside_window(self, widget) -> bool:

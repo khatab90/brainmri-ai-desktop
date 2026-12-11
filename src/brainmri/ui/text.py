@@ -32,7 +32,7 @@ def report_file_name(image_name: str, record_id: int | None) -> str:
 # Words that must never reach the ordinary screens (checked by the tests and the smoke run).
 TECHNICAL_TERMS = ("ConvNeXt", "ResNet", "Grad-CAM", "GradCAM", "softmax", "logit", "epoch", "timm", "checkpoint",
                    "safetensors", "SHA-256", "Kaggle", "dataset", "training", "baseline", "McNemar", "ROC", "AUC",
-                   "F1", "inference", "neural", "layer")
+                   "F1", "inference", "neural", "layer", "CUDA", "PyTorch", "torch")
 
 
 _TERMS = re.compile(r"\b(" + "|".join(re.escape(t) for t in TECHNICAL_TERMS) + r")\b", re.IGNORECASE)

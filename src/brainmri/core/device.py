@@ -26,11 +26,11 @@ def resolve_device(preference: str = "auto") -> DeviceInfo:
     pref = preference if preference in DEVICE_PREFERENCES else "auto"
     if pref in ("auto", "cuda") and cuda_available():
         name = torch.cuda.get_device_name(0)
-        return DeviceInfo(torch.device("cuda", 0), f"CUDA: {name}")
+        return DeviceInfo(torch.device("cuda", 0), f"GPU ({name})")
     note = ""
     if pref == "cuda":
-        note = ("CUDA was requested but is not available (no NVIDIA GPU, no driver, or a CPU-only PyTorch "
-                "build); using the CPU.")
+        # Shown to users: plain words (the cause - no NVIDIA card, no driver or a CPU-only build - is logged).
+        note = "The graphics card is not available, so images are analysed on the CPU."
     return DeviceInfo(torch.device("cpu"), cpu_label(torch.get_num_threads()), note)
 
 

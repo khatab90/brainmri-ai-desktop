@@ -302,7 +302,7 @@ def test_pages_fit_the_window_without_page_scrolling(qa_window, qtbot, phantom_f
     if size == (1024, 680):
         assert (w.width(), w.height()) == size          # the minimum window size is reachable
     key_buttons = {"new": ["analyze_button"], "workspace": ["new_button", "save_button", "pdf_button"],
-                   "history": ["open_button", "delete_all_button"], "settings": ["apply_button"]}
+                   "history": ["open_button", "delete_all_button"], "settings": ["about_button"]}
     strict = size[0] >= 1366 and size[1] >= 768
     problems = []
     for key in w.pages:
@@ -410,4 +410,30 @@ def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_fil
     texts = " ".join(lab.text() for lab in diag.findChildren(QLabel))
     assert "ConvNeXt V2 Tiny" in texts and "ResNet-50" in texts
     diag.close()
+    assert errors == []
+
+
+def test_processing_choice_only_with_a_usable_graphics_card(qa_window, qtbot, monkeypatch):
+    """Regression (0.3.0): the installer build offered "GPU (NVIDIA)" and then showed a CUDA/PyTorch message.
+    Without a usable graphics card Settings shows only plain processor information; the choice appears when one
+    can be used, and the fallback message is plain language."""
+    from brainmri.core.device import resolve_device
+    from brainmri.ui.pages.settings import SettingsPage
+    from brainmri.ui.text import find_technical_terms, has_technical_term
+    _w, c, errors = qa_window
+    pages = {}
+    for usable in (False, True):
+        monkeypatch.setattr("brainmri.ui.pages.settings.cuda_available", lambda u=usable: u)
+        page = SettingsPage(c)
+        qtbot.addWidget(page)
+        page.resize(1100, 700)
+        page.show()
+        qtbot.wait(50)
+        pages[usable] = page
+    assert not pages[False].device_select.isVisible() and not pages[False].apply_button.isVisible()
+    assert pages[True].device_select.isVisible() and pages[True].apply_button.isVisible()
+    assert find_technical_terms(pages[False]) == [] and find_technical_terms(pages[True]) == []
+    monkeypatch.setattr("brainmri.core.device.cuda_available", lambda: False)
+    note = resolve_device("cuda").note
+    assert note and not has_technical_term(note)
     assert errors == []

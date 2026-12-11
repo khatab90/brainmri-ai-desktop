@@ -1,8 +1,6 @@
 """Settings: processing device, data and storage, and the about/legal information."""
 from __future__ import annotations
 
-from html import escape
-
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QWidget
@@ -13,7 +11,6 @@ from brainmri.ui.controller import AppController, ModelState
 from brainmri.ui.format import human_bytes
 from brainmri.ui.theme import Space
 from brainmri.ui.widgets.basic import (
-    Banner,
     Card,
     ElidedLabel,
     ScrollPanel,
@@ -26,8 +23,7 @@ from brainmri.ui.widgets.data import InfoGrid
 from brainmri.ui.widgets.layouts import FlowLayout
 from brainmri.ui.widgets.page import Page
 
-GPU_NOTE = ("The Windows installer includes processing on the CPU only. GPU processing requires running the "
-            "application from source with GPU support installed.")
+CPU_NOTE = "Images are analysed on this computer's processor (CPU); a graphics card is not needed."
 
 
 class SettingsPage(Page):
@@ -42,9 +38,12 @@ class SettingsPage(Page):
         panel = ScrollPanel(spacing=Space.L)
         self.body.addWidget(panel, 1)
 
-        device = Card("Processing", "Where images are analysed. Changing it restarts the analysis engine.")
+        # The choice between processor and graphics card is offered only when an NVIDIA graphics card can actually
+        # be used (never in the Windows installer build, which processes on the CPU).
+        device = Card("Processing", "Where images are analysed. Changing it restarts the analysis engine."
+                      if self._cuda else "Where images are analysed.")
         row = FlowLayout(h_spacing=Space.M, v_spacing=Space.S)
-        self.device_select = SegmentedControl([("auto", "Automatic"), ("cpu", "CPU"), ("cuda", "GPU (NVIDIA)")],
+        self.device_select = SegmentedControl([("auto", "Automatic"), ("cpu", "CPU"), ("cuda", "Graphics card")],
                                               self.c.settings.device_preference)
         self.device_select.setAccessibleName("Processing device")
         self.device_select.changed.connect(lambda _k: self._update())
@@ -53,12 +52,12 @@ class SettingsPage(Page):
         self.apply_button.clicked.connect(self.apply_device)
         row.addWidget(self.apply_button)
         device.body.addLayout(row)
+        for w in (self.device_select, self.apply_button):
+            w.setVisible(self._cuda)
         self.device_info = InfoGrid(key_width=150)
         device.body.addWidget(self.device_info)
-        self.device_note = Banner("", "warning")
-        self.device_note.hide()
-        device.body.addWidget(self.device_note)
-        device.body.addWidget(label(GPU_NOTE, "muted"))
+        if not self._cuda:
+            device.body.addWidget(label(CPU_NOTE, "muted"))
         panel.body.addWidget(device)
 
         files = Card("Data and storage", "Everything stays on this computer. Original images are referenced by "
@@ -124,9 +123,4 @@ class SettingsPage(Page):
         self.apply_button.setEnabled(not self.c.busy and not self.c.models_loading and (changed or failed))
         dev = self.c.device
         self.device_info.set_rows([
-            ("Currently using", dev.label if dev else ("starting…" if self.c.models_loading else "—")),
-            ("NVIDIA GPU available", "Yes" if self._cuda else "No")])
-        note = dev.note if dev else ""
-        self.device_note.setVisible(bool(note))
-        if note:
-            self.device_note.set_message(escape(note), "warning")
+            ("Currently using", dev.label if dev else ("starting…" if self.c.models_loading else "—"))])
