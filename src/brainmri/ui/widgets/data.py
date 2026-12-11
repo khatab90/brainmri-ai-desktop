@@ -40,8 +40,11 @@ class DataTable(QWidget):
     """Read-only table built from word-wrapping labels: grows with its content, never scrolls sideways."""
 
     def __init__(self, headers: Sequence[str], *, stretch: Sequence[int] | None = None,
-                 numeric_from: int = 1, tooltips: dict[int, str] | None = None, parent: QWidget | None = None):
+                 numeric_from: int = 1, tooltips: dict[int, str] | None = None, wrap_cells: bool = True,
+                 parent: QWidget | None = None):
+        """``wrap_cells=False`` keeps each data cell on one line (for short values); headers always wrap."""
         super().__init__(parent)
+        self._wrap_cells = wrap_cells
         self._headers = list(headers)
         self._tooltips = dict(tooltips or {})
         self._numeric_from = numeric_from
@@ -65,6 +68,7 @@ class DataTable(QWidget):
         for r, row in enumerate(rows, start=1):
             for c, text in enumerate(row):
                 cell = label(str(text), "body", selectable=True)
+                cell.setWordWrap(self._wrap_cells)
                 cell.setProperty("cell", "td")
                 cell.setProperty("alt", r % 2 == 0)
                 cell.setProperty("strong", (r - 1) in strong_rows)

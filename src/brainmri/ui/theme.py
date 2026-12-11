@@ -222,7 +222,7 @@ QLabel[pill="neutral"] { background: $HEADER_ROW; color: $TEXT_SECONDARY; }
 
 /* ---- data table (label grid) ---- */
 QLabel[cell="th"] { background: $HEADER_ROW; color: $TEXT_SECONDARY; font-size: ${CAPTION}px; font-weight: 600;
-    padding: 7px 12px; border-bottom: 1px solid $BORDER; }
+    padding: 7px 10px; border-bottom: 1px solid $BORDER; }
 QLabel[cell="td"] { background: $SURFACE; padding: 7px 12px; border-bottom: 1px solid $BORDER; }
 QLabel[cell="td"][alt="true"] { background: $SURFACE_ALT; }
 QLabel[cell="td"][strong="true"] { font-weight: 600; }

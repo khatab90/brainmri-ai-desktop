@@ -59,18 +59,19 @@ class PerformancePage(Page):
 
         row = QHBoxLayout()
         row.setSpacing(Space.M)
-        table_card = Card("Results by group", "Recognised: share of a group's images that got the right result",
-                          padding=Space.L, spacing=Space.M)
-        self.class_table = DataTable(["Group", "Images", "Recognised", "Correct when reported"],
-                                     stretch=[3, 2, 3, 4], tooltips={
+        table_card = Card("Results by group", "Recognised: the group's images found · Reliable: results naming "
+                          "the group that were right", padding=Space.L, spacing=Space.S)
+        # One-word headers stay on one line even in the smallest window; the subtitle and tooltips explain them.
+        self.class_table = DataTable(["Group", "Images", "Recognised", "Reliable"],
+                                     stretch=[3, 2, 3, 3], wrap_cells=False, tooltips={
                                          2: "Share of the images of this group that got the right result",
                                          3: "Share of the results naming this group that were right"})
         table_card.body.addWidget(self.class_table)
         table_card.body.addStretch(1)
         row.addWidget(table_card, 1)
-        cm_card = Card("Where mistakes happened", "Each row is the actual group; the diagonal holds the correct "
-                       "results", padding=Space.L, spacing=Space.S)
-        self.cm_chart = ChartCanvas(min_height=160, fill=True)
+        cm_card = Card("Where mistakes happened", "Rows: actual group · diagonal: correct results",
+                       padding=Space.L, spacing=Space.S)
+        self.cm_chart = ChartCanvas(min_height=140, fill=True)
         self._cm: np.ndarray | None = None
         self._cm_narrow: bool | None = None
         self.cm_chart.installEventFilter(self)
@@ -87,8 +88,11 @@ class PerformancePage(Page):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         notes.body.addLayout(grid)
-        self.verified = QHBoxLayout()
-        notes.body.addLayout(self.verified)
+        # The start-up check sits in the card's header row, next to the title, to keep the page short.
+        verified_box = QWidget()
+        self.verified = QHBoxLayout(verified_box)
+        self.verified.setContentsMargins(0, 0, 0, 0)
+        notes.add_header_widget(verified_box)
         self.body.addWidget(notes)
 
         controller.evaluationChanged.connect(self.refresh)
@@ -150,10 +154,10 @@ class PerformancePage(Page):
         self._draw_confusion()
         clear_layout(self.verified)
         if ev.consistent:
-            self.verified.addLayout(self._bullet(
-                "check", Color.SUCCESS, "Verified at start-up: recalculated from the stored test results and "
-                "identical to the original evaluation.", "body"))
+            line = self._bullet("check", Color.SUCCESS, "Verified at start-up against the stored test results",
+                                "secondary")
         else:
-            self.verified.addLayout(self._bullet(
-                "x", Color.DANGER, "Check failed: the recalculated figures differ from the original evaluation. "
-                "Details are in the log file.", "body"))
+            line = self._bullet("x", Color.DANGER, "Check failed: the figures differ from the stored results (see "
+                                "the log file)", "secondary")
+        line.itemAt(1).widget().setWordWrap(False)     # a short line in the card header: never squeezed
+        self.verified.addLayout(line)
