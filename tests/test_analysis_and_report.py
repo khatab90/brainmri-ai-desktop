@@ -64,6 +64,8 @@ def test_pdf_report_content(service, phantom_file, tmp_path, qapp):
     assert out.suffix == ".pdf" and out.read_bytes()[:5] == b"%PDF-"
     assert len(PdfReader(out).pages) == 1                         # the whole report fits on one page
     text = re.sub(r"\s+", " ", " ".join(page.extract_text() for page in PdfReader(out).pages))
+    # Local time with a short UTC offset, never the platform's long zone name (Windows: "Coordinated Universal Time").
+    assert re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d \(UTC[+-]\d\d:\d\d\)", text) and "Universal Time" not in text
     for needle in ("Brain MRI analysis report", display_name(res.primary.predicted_index), "Heatmap for",
                    "Scores for all groups", "Case details", "phantom_portrait.png"):
         assert needle in text, needle

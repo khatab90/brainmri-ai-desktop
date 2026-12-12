@@ -140,9 +140,10 @@ def build_report_html(result: AnalysisResult, service: AnalysisService, doc: QTe
                      "</td></tr>")
     parts.append("</table>")
 
-    # Case details.
+    # Case details. Local time with a short UTC offset: Windows' %Z is a long zone name ("Arab Standard Time").
+    analysed = f"{created:%Y-%m-%d %H:%M} (UTC{created.isoformat(timespec='minutes')[-6:]})"
     rows = [("File name", img.file_name), ("Image size", f"{img.width} × {img.height} px"),
-            ("Analysed", created.strftime("%Y-%m-%d %H:%M %Z")), ("Main model", main_name),
+            ("Analysed", analysed), ("Main model", main_name),
             ("Second opinion", second_name)]
     parts.append("<h2>Case details</h2><table width='100%' class='grid' cellspacing='0'>")
     parts += [f"<tr><td width='24%' class='muted'>{_e(k)}</td><td>{_e(v)}</td></tr>" for k, v in rows]
