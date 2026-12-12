@@ -77,8 +77,10 @@ class WorkspacePage(Page):
 
         self.new_button = button("New analysis", icon_name="new", tooltip="Analyse another image")
         self.new_button.clicked.connect(lambda: self.navigate.emit("new"))
+        # Analyses are saved to the history automatically; this button only appears when one is not saved
+        # (saving failed, or its history record was deleted while it was open).
         self.save_button = button("Save to history", icon_name="save")
-        self.save_button.setToolTip("Keep this analysis on this computer (Ctrl+S)")
+        self.save_button.setToolTip("This analysis is not in the history: keep it on this computer (Ctrl+S)")
         self.save_button.clicked.connect(self.c.save_current)
         self.pdf_button = button("Export report", variant="primary", icon_name="download")
         self.pdf_button.setToolTip("Write a PDF report of this analysis (Ctrl+E)")
@@ -391,10 +393,10 @@ class WorkspacePage(Page):
         r = self.c.result
         busy = self.c.busy
         saved = r is not None and r.record_id is not None
-        for b in (self.save_button, self.pdf_button, self.new_button):
+        for b in (self.pdf_button, self.new_button):
             b.setVisible(r is not None)
+        self.save_button.setVisible(r is not None and not saved)
         self.save_button.setEnabled(r is not None and not saved and not busy and self.c.service is not None)
-        self.save_button.setText(f"Saved as #{r.record_id}" if saved else "Save to history")
         self.pdf_button.setEnabled(r is not None and not busy and self.c.analysis_ready)
         self.image_button.setEnabled(self.view is not None and not busy)
 

@@ -127,7 +127,7 @@ def run_self_test(out: Path | None = None) -> int:
             again = svc.open_saved(rid)
             if again.primary.probabilities != res.primary.probabilities:
                 raise RuntimeError("history round trip changed the probabilities")
-            pdf = write_pdf_report(Path(tmp) / "report.pdf", again, svc, load_evaluation_bundle(evaluation_dir()))
+            pdf = write_pdf_report(Path(tmp) / "report.pdf", again, svc)
             data = pdf.read_bytes()
             if data[:5] != b"%PDF-":
                 raise RuntimeError("report is not a PDF")

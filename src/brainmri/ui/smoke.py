@@ -1,6 +1,7 @@
 """Automated UI smoke run (``--smoke-ui OUTDIR``): drives the real UI end to end and records evidence.
 
-Waits for the analysis engine, analyses a synthetic phantom through the New Analysis page, saves it, computes
+Waits for the analysis engine, analyses a synthetic phantom through the New Analysis page (which saves it to
+the history automatically; on Windows it also checks the taskbar identity and icon), computes
 the heatmap for two groups, exports a PDF report and a heatmap PNG, visits every screen at each requested
 window size (checking that no screen scrolls, that no panel scrolls at 1366 x 768 or larger, that the main
 buttons are visible and that no technical model terms are shown) and saves a screenshot per screen, view mode
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import tempfile
 import time
 import traceback
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import QApplication
 from brainmri import __version__
 from brainmri.core.labels import NUM_CLASSES, display_name
 from brainmri.selftest import make_phantom
+from brainmri.ui import winshell
 from brainmri.ui.controller import AppController, ModelState
 from brainmri.ui.main_window import NAV_ITEMS, MainWindow
 from brainmri.ui.text import find_technical_terms
@@ -112,10 +115,14 @@ class SmokeDriver:
                     second=res.second.predicted_class if res.second else None, main_model=res.main_key,
                     inference_ms=round(res.main.inference_ms, 1))
 
-        self._wait(lambda: ws.save_button.isEnabled(), "Save button")
-        ws.save_button.click()
-        self._wait(lambda: res.record_id is not None, "saving to history")
-        self._check("saved_to_history", c.history.get(res.record_id) is not None, record_id=res.record_id)
+        self._wait(lambda: res.record_id is not None, "automatic save to history")
+        self._check("saved_to_history", c.history.get(res.record_id) is not None and ws.save_button.isHidden(),
+                    record_id=res.record_id, notice=w.toast.text())
+        if sys.platform == "win32":
+            ident = winshell.taskbar_identity(int(w.winId()))
+            frozen = bool(getattr(sys, "frozen", False))
+            self._check("windows_taskbar_identity", ident["app_user_model_id"] == winshell.APP_USER_MODEL_ID
+                        and ident["window_icon"] and (ident["class_icon"] or not frozen), frozen=frozen, **ident)
 
         ex = ws
         ex.image_mode.set_current("heatmap")
@@ -144,7 +151,7 @@ class SmokeDriver:
             self._screens(size)
 
     # Buttons that must stay visible (inside the window, not scrolled away) on each page.
-    KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "save_button", "pdf_button"),
+    KEY_BUTTONS = {"new": ("analyze_button",), "workspace": ("new_button", "pdf_button"),
                    "history": ("open_button", "delete_all_button"), "settings": ("about_button",)}
     SCREENS = ("new", "workspace", "history", "comparison", "performance", "settings")
 

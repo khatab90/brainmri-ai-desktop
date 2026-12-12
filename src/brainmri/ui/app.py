@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSplashScreen
 from brainmri import APP_ID, APP_NAME, __version__
 from brainmri.logging_setup import setup_logging
 from brainmri.paths import user_data_dir
-from brainmri.ui import icons, theme
+from brainmri.ui import icons, theme, winshell
 
 log = logging.getLogger(__name__)
 UNHANDLED_ERRORS: list[str] = []   # inspected by the UI smoke run
@@ -30,12 +30,7 @@ def create_application(argv: list[str]) -> QApplication:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(icons.app_icon())
     theme.apply(app)
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(f"{APP_ID}.{__version__}")
-        except (AttributeError, OSError):
-            log.warning("Could not set the Windows AppUserModelID (taskbar icon grouping)")
+    winshell.set_app_user_model_id()
     return app
 
 
@@ -112,6 +107,7 @@ def run_gui(argv: list[str], smoke_dir: Path | None = None, smoke_sizes: list[st
         box.exec()
         return 1
     window = MainWindow(controller, restore_geometry=smoke_dir is None)
+    winshell.use_executable_icon(int(window.winId()))
     window.show()
     splash.finish(window)
     controller.start()

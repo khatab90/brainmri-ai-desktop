@@ -1,5 +1,5 @@
 ; Inno Setup 6 script for BrainMRI AI (per-user install, no administrator rights needed).
-;   ISCC.exe /DAppVersion=0.3.0 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
+;   ISCC.exe /DAppVersion=0.3.1 /DSourceDir=..\dist\BrainMRI-AI /DOutputDir=..\release packaging\installer.iss
 #ifndef AppVersion
   #error AppVersion must be defined (/DAppVersion=x.y.z)
 #endif
@@ -51,8 +51,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\BrainMRI AI"; Filename: "{app}\BrainMRI-AI.exe"
-Name: "{autodesktop}\BrainMRI AI"; Filename: "{app}\BrainMRI-AI.exe"; Tasks: desktopicon
+; The AppUserModelID equals the one the app sets for its process (brainmri.ui.winshell), so the running window
+; and the shortcuts are one taskbar item that shows the application icon.
+Name: "{autoprograms}\BrainMRI AI"; Filename: "{app}\BrainMRI-AI.exe"; AppUserModelID: "BrainMRI-AI"
+Name: "{autodesktop}\BrainMRI AI"; Filename: "{app}\BrainMRI-AI.exe"; AppUserModelID: "BrainMRI-AI"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\BrainMRI-AI.exe"; Description: "{cm:LaunchProgram,BrainMRI AI}"; Flags: nowait postinstall skipifsilent

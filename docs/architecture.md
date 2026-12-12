@@ -56,7 +56,7 @@ User data: %LOCALAPPDATA%\BrainMRI-AI\ (history.sqlite3, analyses\, logs\)
 | `core.evaluation` | Loads original artifacts, recomputes and cross-checks metrics | `load_evaluation_bundle(dir)` |
 | `storage.history` | SQLite schema + migrations, files per analysis | `HistoryStore` |
 | `services.analysis` | Workflow orchestration used by the UI | `AnalysisService` |
-| `services.report` | PDF report | `write_pdf_report(path, result, service, bundle)` |
+| `services.report` | PDF report | `write_pdf_report(path, result, service)` |
 | `selftest` | Headless verification of a build | `--self-test out.json` |
 | `ui.*` | Windows, pages, widgets, theme, background worker | `__main__.main()` |
 
@@ -94,8 +94,8 @@ is re-explained exactly) and the Grad-CAM overlay PNG. Original images are never
 - Untrusted input = user-selected images: extension allow-list; only the PNG, JPEG and BMP decoders may run
   (`Image.open(formats=...)`, so a disguised TIFF/EPS/... never reaches another decoder); 64 MB file limit,
   25 MP and 8,192 px-per-side limits (decompression bombs, bounded padding); `verify()` before `load()`.
-- File names and error messages are untrusted text: escaped before they enter rich-text labels; dialogs and the
-  status bar render plain text; labels never open links.
+- File names and error messages are untrusted text: escaped before they enter rich-text labels; dialogs and
+  notices render plain text; labels never open links.
 - The Grad-CAM upsampling to the original resolution is separable, so memory stays proportional to the image.
 - SQLite access uses parameters only; LIKE wildcards are escaped; file names inside analysis folders are
   validated against path traversal.
@@ -245,3 +245,19 @@ their selectors are now as specific and come later. The confusion-matrix colours
 header switch shows either model's figures (starting on, and following, the main model), and the notes on what the
 figures mean are a collapsed section without warning icons. The developer named in About, `LICENSE` and the
 installer is Khatab Ahmed.
+
+### ADR-14: Automatic history, no status bar, one-page report, taskbar identity (0.3.1)
+The owner found Analysis History empty after several analyses: saving required a separate click. Every analysis
+is now saved in the same background task that produces it (`AppController.analyze` → `AnalysisService.save`);
+a save failure is reported and leaves the result open with a **Save to history** button, which is otherwise
+hidden. The status bar was removed at the owner's request: its messages either repeated what the screen shows
+(engine state, "analysis complete") or confirmed an action; activity is now shown in the sidebar's status area
+(a "Working…" state and an indeterminate line) and confirmations as a transient notice (`widgets.toast`) that
+never takes clicks or focus. The PDF report was reduced to one page without the overall-performance section and
+the disclaimer box, also at the owner's request; the limitations stay in About and the README.
+Taskbar: Qt registers its window class with `IDI_ICON1` from the executable or else the generic Windows icon, and
+PyInstaller stores the icon as resource 1, so the taskbar could show the generic icon. The packaged app now puts
+the executable's icon on the main window and its class (`ui.winshell`), uses a version-independent
+AppUserModelID (`BrainMRI-AI`) so pinned buttons survive updates, and the installer's shortcuts carry the same ID
+so the running window and the shortcut are one taskbar item. The Windows smoke run asserts the process ID and
+that the window and class icons are not the generic one; the installer job asserts the shortcut's ID.

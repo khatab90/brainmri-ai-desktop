@@ -59,3 +59,23 @@ def test_installer_adds_a_desktop_shortcut_by_default():
     assert "unchecked" not in task.lower()
     assert any(line.startswith('Name: "{autodesktop}\\BrainMRI AI"') and "Tasks: desktopicon" in line
                for line in iss.splitlines())
+
+
+def test_shortcuts_and_running_app_share_one_taskbar_identity():
+    """Regression (0.3.0): the taskbar showed a generic icon for the running app. The installer's shortcuts carry
+    the same fixed AppUserModelID the app sets for its process, so Windows shows them as one item with the
+    application icon."""
+    from brainmri.ui import winshell
+    iss = (ROOT / "packaging" / "installer.iss").read_text(encoding="utf-8")
+    shortcuts = [line for line in iss.splitlines() if line.startswith('Name: "{auto')]
+    assert len(shortcuts) == 2
+    assert all(f'AppUserModelID: "{winshell.APP_USER_MODEL_ID}"' in line for line in shortcuts)
+    assert winshell.APP_USER_MODEL_ID.isascii() and " " not in winshell.APP_USER_MODEL_ID
+    assert "." not in winshell.APP_USER_MODEL_ID or not winshell.APP_USER_MODEL_ID[-1].isdigit()  # no version
+
+
+def test_taskbar_helpers_do_nothing_outside_windows(monkeypatch):
+    from brainmri.ui import winshell
+    monkeypatch.setattr(sys, "platform", "linux")
+    winshell.set_app_user_model_id()
+    winshell.use_executable_icon(0)

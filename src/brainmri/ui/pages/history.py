@@ -146,8 +146,8 @@ class HistoryPage(Page):
         self.table.doubleClicked.connect(lambda _idx: self.open_selected())
         self.stack.addWidget(self.table)
 
-        self.empty = EmptyState("history", "No saved analyses",
-                                "Results you save with “Save to history” appear here.", "New analysis")
+        self.empty = EmptyState("history", "No analyses yet",
+                                "Every analysis you run is saved here automatically.", "New analysis")
         self.empty.action.clicked.connect(lambda: self.navigate.emit("new"))
         empty_page = QWidget()
         empty_lay = QVBoxLayout(empty_page)

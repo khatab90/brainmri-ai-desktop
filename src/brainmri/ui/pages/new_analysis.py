@@ -206,7 +206,7 @@ class NewAnalysisPage(Page):
         self.recent = RecentList()
         self.recent.opened.connect(lambda rid: self.c.open_saved(rid, "workspace"))
         recent.body.addWidget(self.recent, 1)
-        self.recent_empty = label("No saved analyses yet. Results you save appear here.", "secondary")
+        self.recent_empty = label("No analyses yet. Every analysis you run is saved here.", "secondary")
         self.recent_empty.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         recent.body.addWidget(self.recent_empty, 1)
         side.addWidget(recent, 1)

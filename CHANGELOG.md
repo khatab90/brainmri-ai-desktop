@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-12
+
+### Fixed
+- **Analysis History stayed empty** unless "Save to history" was clicked after each analysis. Every analysis is now
+  saved to the history automatically; a short notice confirms it ("Saved to history as analysis #12"). If saving
+  fails the result is still shown, the reason is reported and a **Save to history** button (`Ctrl+S`) appears to
+  retry.
+- **Generic icon on the Windows taskbar.** The app now uses one fixed taskbar identity (AppUserModelID
+  `BrainMRI-AI`, no longer including the version), the installer's Start menu and desktop shortcuts carry the same
+  identity, and the packaged app gives its window and window class the icon embedded in the executable (Qt
+  otherwise registers its windows with the generic Windows icon). The Windows build checks this in the smoke run
+  and checks the shortcut's identity after installation.
+
+### Changed
+- **PDF report** redesigned as one page: a header with the analysis number and date, a result card with the
+  second opinion beside it, the image and heatmap side by side, score bars for all groups and the case details.
+  The "Overall performance" section and the disclaimer box were removed at the owner's request.
+- **No status bar.** Background work shows as "Working…" with a slim activity line in the sidebar's status
+  area; confirmations (saved, report exported, heatmap image saved, deleted) appear briefly as a notice over the
+  bottom of the screen.
+
 ## [0.3.0] - 2026-12-11
 
 ### Changed

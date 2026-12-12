@@ -47,11 +47,13 @@ The installer is not code-signed, so SmartScreen may warn on first start (**More
   saved evaluation.
 - **Settings** — where images are processed (the CPU / graphics card choice appears only when an NVIDIA card
   can be used), the data and log locations, and the application version with **About**.
-- **PDF report** — result, scores, second-opinion agreement, image and heatmap, overall performance and the
-  disclaimer.
+- **PDF report** — a one-page report: result and confidence, second-opinion agreement, image and heatmap, scores
+  for all groups and the case details.
 - The screens use plain language and do not show training details. Developers open the full technical evaluation
   (per-model metrics, ROC curves, training curves, checksums, datasets) with `Ctrl+Shift+D`.
-- The window layout is fixed: sidebar, page header and status bar stay in place, and every primary screen fits
+- Every analysis is saved to **Analysis History** automatically.
+- The window layout is fixed: sidebar and page header stay in place (there is no menu bar or status bar; activity
+  shows in the sidebar's status area), and every primary screen fits
   1366 × 768 without scrolling (checked from 1024 × 680 up to 1920 × 1080).
 - CUDA is used automatically when a CUDA build of PyTorch and an NVIDIA GPU are available; otherwise the CPU.
   The packaged Windows build contains CPU PyTorch (see [Limitations](#limitations)).
@@ -81,9 +83,10 @@ channels and ImageNet-normalized — identical to training. Inference runs in FP
    desktop and the Start menu (the desktop shortcut can be unticked during installation).
 2. Start **BrainMRI AI**; it opens on **New Analysis**. The sidebar shows **Ready** after a few seconds.
 3. Drag an image onto the drop zone or click **Browse Files**, then **Analyze image**.
-4. Review the result, the heatmap and the second opinion; **Save to history** or **Export report** as PDF.
+4. Review the result, the heatmap and the second opinion; it is already saved in **Analysis History**.
+   **Export report** writes a PDF.
 
-Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history, `Ctrl+E` export report,
+Keyboard: `Ctrl+O` open image, `Ctrl+Enter` analyze, `Ctrl+S` save to history (only needed if automatic saving failed), `Ctrl+E` export report,
 `Ctrl+1` … `Ctrl+5` switch screens, `F1` About, `Ctrl+Q` quit, `Ctrl+Shift+D` developer diagnostics.
 There is no menu bar: every command is also a button on its screen.
 

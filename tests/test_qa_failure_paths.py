@@ -360,7 +360,7 @@ def test_pdf_into_missing_directory_raises_report_error(service, analysed, tmp_p
     _, res = analysed
     target = tmp_path / "does" / "not" / "exist" / "report.pdf"
     with pytest.raises(ReportError, match="does not exist"):
-        write_pdf_report(target, res, service, None)
+        write_pdf_report(target, res, service)
     assert not target.parent.exists()
 
 
@@ -370,7 +370,7 @@ def test_pdf_onto_a_directory_raises_report_error(service, analysed, tmp_path, q
     _, res = analysed
     (tmp_path / "taken.pdf").mkdir()
     with pytest.raises(ReportError):
-        write_pdf_report(tmp_path / "taken.pdf", res, service, None)
+        write_pdf_report(tmp_path / "taken.pdf", res, service)
 
 
 @pytest.mark.models
@@ -385,7 +385,7 @@ def test_pdf_over_an_existing_file_that_cannot_be_opened_is_an_error(service, an
     unopenable = tmp_path / "missing-dir" / "x.pdf"      # QPdfWriter fails to open this, like a locked file
     monkeypatch.setattr(report, "QPdfWriter", lambda _path: QPdfWriter(str(unopenable)))
     with pytest.raises(ReportError):
-        report.write_pdf_report(stale, res, service, None)
+        report.write_pdf_report(stale, res, service)
 
 
 @pytest.mark.models
@@ -399,6 +399,6 @@ def test_pdf_over_a_read_only_existing_file_is_an_error(service, analysed, tmp_p
     os.chmod(stale, stat.S_IREAD)
     try:
         with pytest.raises(ReportError):
-            write_pdf_report(stale, res, service, None)
+            write_pdf_report(stale, res, service)
     finally:
         os.chmod(stale, stat.S_IREAD | stat.S_IWRITE)

@@ -40,8 +40,8 @@ automatic detection of whether an image is a brain MRI (impossible to guarantee;
 | FR-9 | Model-level comparison table with bootstrap CIs (from saved files, labelled) and McNemar test | Should |
 | FR-10 | Dashboard: model status, evaluation KPIs, confusion matrix, comparison chart, recent analyses; separates historical evaluation from new predictions | Must |
 | FR-11 | Local history (SQLite): list, search, filter, open, delete, delete all, storage usage, open data folder | Must |
-| FR-12 | PDF report per analysis: app/model info, input reference, prediction and scores, Grad-CAM, separately labelled model-level metrics, date/time, disclaimer | Must |
-| FR-13 | Research-use disclaimers wherever predictions appear | Must |
+| FR-12 | PDF report per analysis: app/model info, input reference, prediction and scores, Grad-CAM, date/time (from 0.3.1 one page, without the model-level metrics section and disclaimer, at the owner's request) | Must |
+| FR-13 | Research-use limitations stated in About and the README (from 0.3.0 the owner removed the in-screen banner and, in 0.3.1, the report's disclaimer) | Must |
 | FR-14 | Windows installer and portable ZIP built on a Windows runner, models verified to load in the packaged app, published as a GitHub release with SHA-256 checksums | Must |
 
 ## 5. Acceptance criteria
@@ -66,8 +66,8 @@ automatic detection of whether an image is a brain MRI (impossible to guarantee;
   `tests/test_metrics.py`).
 - **FR-11:** Records survive restarts; delete removes rows and files; invalid rows and path traversal are rejected
   (`tests/test_history.py`).
-- **FR-12:** The PDF contains the prediction, Grad-CAM, model info, a separate "held-out test set — not about this
-  image" section and the disclaimer (`tests/test_analysis_and_report.py`).
+- **FR-12:** The one-page PDF contains the prediction, the heatmap, the scores, the models and the case details, and
+  no performance section or disclaimer (`tests/test_analysis_and_report.py`).
 - **FR-14:** CI on `windows-2022` runs the test suite, builds the bundle, verifies resources, runs the packaged
   `--self-test` (models load, golden phantom outputs within 1e-4) and `--smoke-ui`, installs silently, self-tests the
   installed app, uninstalls, and publishes installer + ZIP + `SHA256SUMS.txt`, re-downloading and verifying them.

@@ -80,10 +80,10 @@ def _analyse_and_save(qtbot, w, c, path) -> int:
     page.analyze_button.click()
     qtbot.waitUntil(lambda: c.result is not None and c.result.image.file_name == path.name
                     and w.current_page() == "workspace", timeout=120_000)
-    results = w.pages["workspace"]
-    qtbot.waitUntil(results.save_button.isEnabled, timeout=60_000)
-    results.save_button.click()
-    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)
+    # Every analysis is saved to the history automatically; the Save button only appears for unsaved results.
+    qtbot.waitUntil(lambda: c.result.record_id is not None and w.pages["workspace"].save_button.isHidden(),
+                    timeout=60_000)
+    assert w.toast.text() == f"Saved to history as analysis #{c.result.record_id}"
     return c.result.record_id
 
 
@@ -203,6 +203,42 @@ def test_history_search_delete_and_delete_all(qa_window, qtbot, phantom_file, mo
     assert errors == []
 
 
+def test_every_analysis_is_saved_and_a_failed_save_can_be_retried(qa_window, qtbot, phantom_file, monkeypatch):
+    """Regression (0.3.0): analyses were only kept after "Save to history" was clicked, so users found an
+    empty history. Each analysis is now saved automatically; if saving fails the result is still shown, the
+    user is told, and the Save button appears so it can be retried."""
+    from brainmri.core.errors import HistoryError
+    w, c, errors = qa_window
+    first = _analyse_and_save(qtbot, w, c, phantom_file)
+    second = _analyse_and_save(qtbot, w, c, phantom_file)
+    assert second != first and c.history.count() == 2
+    w.navigate("history")
+    qtbot.waitUntil(lambda: w.pages["history"].table.rowCount() == 2, timeout=10_000)
+    qtbot.waitUntil(lambda: not c.busy, timeout=60_000)
+    assert w.sidebar.busy_bar.isHidden() and w.sidebar.status_label.text() == "Ready"
+
+    real_save = c.service.save
+
+    def failing_save(result, note=""):
+        raise HistoryError("The history folder is not writable.")
+
+    monkeypatch.setattr(c.service, "save", failing_save)
+    page = w.pages["new"]
+    w.navigate("new")
+    _load(qtbot, page, phantom_file)
+    qtbot.waitUntil(page.analyze_button.isEnabled, timeout=30_000)
+    page.analyze_button.click()
+    qtbot.waitUntil(lambda: errors != [], timeout=120_000)
+    assert errors[-1][0] == "Could not save the analysis" and "not writable" in errors[-1][1]
+    assert w.current_page() == "workspace" and c.result.record_id is None and c.history.count() == 2
+    ws = w.pages["workspace"]
+    qtbot.waitUntil(ws.save_button.isEnabled, timeout=30_000)
+    monkeypatch.setattr(c.service, "save", real_save)
+    ws.save_button.click()
+    qtbot.waitUntil(ws.save_button.isHidden, timeout=60_000)
+    assert c.result.record_id is not None and c.history.count() == 3
+
+
 def test_reopen_saved_analysis_after_original_moved(qa_window, qtbot, phantom_file, tmp_path):
     w, c, errors = qa_window
     rid = _analyse_and_save(qtbot, w, c, phantom_file)
@@ -301,7 +337,7 @@ def test_pages_fit_the_window_without_page_scrolling(qa_window, qtbot, phantom_f
     w.resize(*size)
     if size == (1024, 680):
         assert (w.width(), w.height()) == size          # the minimum window size is reachable
-    key_buttons = {"new": ["analyze_button"], "workspace": ["new_button", "save_button", "pdf_button"],
+    key_buttons = {"new": ["analyze_button"], "workspace": ["new_button", "pdf_button"],
                    "history": ["open_button", "delete_all_button"], "settings": ["about_button"]}
     strict = size[0] >= 1366 and size[1] >= 768
     problems = []
@@ -388,7 +424,7 @@ def test_second_opinion_indicator_and_missing_second_analysis(qa_window, qtbot, 
 def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_file):
     """Every screen, view mode, the menus and the About dialog are free of architecture names and ML jargon;
     the developer diagnostics window (hidden shortcut) still shows them."""
-    from PySide6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QLabel, QStatusBar
 
     from brainmri.ui.text import find_technical_terms, has_technical_term
     w, c, errors = qa_window
@@ -410,7 +446,8 @@ def test_screens_show_no_model_or_training_details(qa_window, qtbot, phantom_fil
     found += [f"about: {t}" for t in find_technical_terms(about)]
     about.close()
     assert found == []
-    assert "ConvNeXt" not in w.status_text.text() and "ResNet" not in w.status_text.text()
+    assert w.findChildren(QStatusBar) == []            # no status bar: activity shows in the sidebar footer
+    assert "ConvNeXt" not in w.toast.text() and "ResNet" not in w.toast.text()
     diag = w.show_diagnostics()
     texts = " ".join(lab.text() for lab in diag.findChildren(QLabel))
     assert "ConvNeXt V2 Tiny" in texts and "ResNet-50" in texts
@@ -499,9 +536,7 @@ def test_model_choice_and_comparison_screen(qa_window, qtbot, phantom_file):
     new.analyze_button.click()
     qtbot.waitUntil(lambda: c.result is not r and c.result is not None, timeout=120_000)
     assert c.result.main_key == "resnet50"
-    qtbot.waitUntil(ws.save_button.isEnabled, timeout=60_000)
-    ws.save_button.click()
-    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)
+    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)   # saved automatically
     assert c.history.get(c.result.record_id).primary_model == "resnet50"
     assert c.history.get(rid).primary_model == "convnextv2_tiny"     # earlier records keep their model
     assert errors == []

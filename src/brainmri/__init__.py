@@ -1,6 +1,6 @@
 """BrainMRI AI — research desktop application for brain MRI tumor classification."""
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 APP_NAME = "BrainMRI AI"
 APP_ID = "BrainMRI-AI"
 DEVELOPER = "Khatab Ahmed"   # copyright holder named in LICENSE

@@ -8,25 +8,23 @@ import uuid
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QMarginsF, QSizeF, QUrl
-from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPdfWriter, QTextDocument
+from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt, QUrl
+from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
 
 from brainmri import APP_NAME, __version__
 from brainmri.core.errors import ReportError
-from brainmri.core.evaluation import EvaluationBundle
 from brainmri.core.gradcam import overlay
 from brainmri.core.labels import CLASSES, display_name
 from brainmri.core.model_specs import MODEL_SPECS
 from brainmri.services.analysis import AnalysisResult, AnalysisService
 
-DISCLAIMER = (
-    "Research and education use only. This software is not a medical device and has not been clinically "
-    "validated. Its results are not diagnoses and must not be used for clinical decisions. Confidence shows how "
-    "strongly the analysis favours a result; it is not the probability that the result is correct. Results can be "
-    "wrong for images from other scanners, protocols or populations, and for images that are not brain MRI "
-    "slices.")
 HEATMAP_TEXT = ("Warmer colours mark the image regions that most influenced the result. The heatmap does not "
                 "outline a tumor and does not show that the result is correct.")
+
+# Report palette (the application's): navy header, teal accent, clinical white panels.
+NAVY, TEAL, TEXT, MUTED, PANEL, LINE, TRACK = ("#123B50", "#127B80", "#263746", "#5E6E80", "#F4F8FA", "#D5E0E6",
+                                               "#E3EAEE")
+AGREE, DIFFER = "#1F7A4D", "#9A5B00"
 
 
 def _qimage(arr: np.ndarray) -> QImage:
@@ -42,92 +40,122 @@ def _e(s) -> str:
     return html.escape(str(s))
 
 
-CSS = """
-body { font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 9.5pt; color: #263746; }
-h1 { font-size: 17pt; color: #123B50; margin: 0; }
-h2 { font-size: 12pt; color: #123B50; margin-top: 14px; margin-bottom: 4px; border-bottom: 1px solid #C5D2DA; }
-.sub { color: #5E6E80; font-size: 9pt; }
-.disc { background-color: #fff4e5; color: #6b3d00; padding: 6px; border: 1px solid #f0c27a; font-size: 8.5pt; }
-table.grid { border-collapse: collapse; }
-table.grid td, table.grid th { border: 1px solid #C5D2DA; padding: 3px 6px; }
-table.grid th { background-color: #EFF4F7; color: #123B50; text-align: left; }
-.pred { font-size: 13pt; font-weight: bold; color: #123B50; }
-.note { color: #5E6E80; font-size: 8.5pt; }
+CSS = f"""
+body {{ font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 9.5pt; color: {TEXT}; }}
+h2 {{ font-size: 11pt; color: {NAVY}; margin-top: 16px; margin-bottom: 6px; }}
+.caption {{ color: {TEAL}; font-size: 8pt; font-weight: bold; letter-spacing: 1px; }}
+.muted {{ color: {MUTED}; }}
+.small {{ font-size: 8.5pt; color: {MUTED}; }}
+table.grid {{ border-collapse: collapse; }}
+table.grid td {{ border-bottom: 1px solid {LINE}; padding: 5px 8px; }}
 """
 
 
-def build_report_html(result: AnalysisResult, service: AnalysisService, evaluation: EvaluationBundle | None,
-                      doc: QTextDocument) -> str:
-    """Plain-language report naming the two models; no layers, file hashes or training details."""
+BAR_W, BAR_H = 600, 10      # displayed size of a score bar in the report (drawn at 2x for print sharpness)
+
+
+def _bar_image(value: float, color: str) -> QImage:
+    """A rounded score bar: a light track filled to ``value`` (0..1)."""
+    w, h = BAR_W * 2, BAR_H * 2
+    im = QImage(w, h, QImage.Format.Format_ARGB32)
+    im.fill(Qt.GlobalColor.white)
+    p = QPainter(im)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(TRACK))
+    p.drawRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
+    p.setBrush(QColor(color))
+    p.drawRoundedRect(QRectF(0, 0, max(h, w * min(max(value, 0.0), 1.0)), h), h / 2, h / 2)
+    p.end()
+    return im
+
+
+def build_report_html(result: AnalysisResult, service: AnalysisService, doc: QTextDocument) -> str:
+    """One-page report: result, second opinion, image and heatmap, scores and case details.
+
+    Plain language naming the two models; no layers, file hashes, training details or test-set statistics.
+    """
     img = result.image
     p = result.main
     main_name, second_name = MODEL_SPECS[result.main_key].display_name, MODEL_SPECS[result.second_key].display_name
-    target = p.predicted_index
-    cam = service.gradcam(result, result.main_key, target)
+    cam = service.gradcam(result, result.main_key, p.predicted_index)
     doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("img://input"), _qimage(img.gray256))
     doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("img://cam"),
                     _qimage(overlay(img.gray256, cam.cam)))
     now = dt.datetime.now().astimezone()
     created = dt.datetime.fromisoformat(result.created_at).astimezone()
-    saved = f"Analysis #{result.record_id}" if result.record_id else "Analysis (not saved)"
+    analysis = f"Analysis #{result.record_id}" if result.record_id else "Analysis (not saved)"
+
+    # Header band.
     parts = [f"<html><head><style>{CSS}</style></head><body>",
-             f"<h1>{_e(APP_NAME)} — Analysis Report</h1>",
-             f"<p class='sub'>{_e(saved)} · analysed {_e(created.strftime('%Y-%m-%d %H:%M %Z'))} · report "
-             f"generated {_e(now.strftime('%Y-%m-%d %H:%M %Z'))} · {_e(APP_NAME)} {_e(__version__)}</p>",
-             f"<p class='disc'><b>Disclaimer.</b> {_e(DISCLAIMER)}</p>",
-             "<h2>1. Result</h2>",
-             f"<p class='pred'>{_e(display_name(p.predicted_index))} — confidence {p.confidence:.1%}</p>",
-             f"<p class='note'>Result of the {_e(main_name)} model; {_e(second_name)} gives the second "
-             "opinion.</p>",
-             "<table class='grid'><tr><th>Group</th><th>Score</th></tr>"]
-    for i, c in enumerate(CLASSES):
-        b = " style='font-weight:bold'" if i == p.predicted_index else ""
-        parts.append(f"<tr{b}><td>{_e(display_name(c))}</td><td>{p.probabilities[i]:.1%}</td></tr>")
-    parts.append("</table>")
-    base = result.second
-    if base is None:
-        parts.append(f"<p><b>Second opinion ({_e(second_name)}):</b> not available for this analysis.</p>")
+             f"<table width='100%' cellspacing='0' cellpadding='14' bgcolor='{NAVY}'><tr>"
+             f"<td><span style='color:#FFFFFF; font-size:17pt; font-weight:bold'>{_e(APP_NAME)}</span><br>"
+             "<span style='color:#BFD3DD; font-size:9.5pt'>Brain MRI analysis report</span></td>"
+             f"<td align='right' style='color:#DCE7EC; font-size:9pt'>{_e(analysis)}<br>"
+             f"{_e(created.strftime('%Y-%m-%d %H:%M'))}</td></tr></table>"]
+
+    # Result card: main result on the left, second opinion on the right.
+    second = result.second
+    if second is None:
+        verdict, verdict_color, verdict_text = "Not available", MUTED, "No second opinion for this analysis."
     elif result.models_agree:
-        parts.append(f"<p><b>Second opinion ({_e(second_name)}): agrees.</b> It also indicates "
-                     f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence). Agreement does "
-                     "not prove that the result is correct.</p>")
+        verdict, verdict_color = "Agrees", AGREE
+        verdict_text = f"Also indicates {display_name(second.predicted_index)} ({second.confidence:.1%})."
     else:
-        parts.append(f"<p><b>Second opinion ({_e(second_name)}): differs.</b> It indicates "
-                     f"{_e(display_name(base.predicted_index))} ({base.confidence:.1%} confidence) instead. Treat "
-                     "this result with extra caution.</p>")
-    parts += ["<h2>2. Image and heatmap</h2>",
-              "<table><tr><td valign='top'><img src='img://input' width='220' height='220'></td>"
-              "<td valign='top'><img src='img://cam' width='220' height='220'></td></tr>",
-              "<tr><td class='note'>Analysed image (256 × 256 px)</td>"
-              f"<td class='note'>Heatmap for {_e(display_name(cam.target_index))}</td></tr></table>",
-              f"<p class='note'>{_e(HEATMAP_TEXT)}</p>"]
-    if cam.is_uniform:
-        parts.append("<p class='note'>This heatmap is blank: no region stood out, so it carries no location "
-                     "information.</p>")
-    parts += ["<table class='grid'>",
-              f"<tr><th>File name</th><td>{_e(img.file_name)}</td></tr>",
-              f"<tr><th>Image size</th><td>{img.width} × {img.height} px</td></tr>",
-              "</table>"]
+        verdict, verdict_color = "Differs", DIFFER
+        verdict_text = (f"Indicates {display_name(second.predicted_index)} ({second.confidence:.1%}) instead; "
+                        "treat the result with extra caution.")
+    parts.append(
+        f"<p></p><table width='100%' cellspacing='0' cellpadding='14' bgcolor='{PANEL}'><tr>"
+        f"<td width='58%' valign='top'><span class='caption'>RESULT</span><br>"
+        f"<span style='font-size:22pt; font-weight:bold; color:{NAVY}'>{_e(display_name(p.predicted_index))}</span>"
+        f"<br><span style='font-size:11pt'>Confidence {p.confidence:.1%}</span><br>"
+        f"<span class='small'>Result of the {_e(main_name)} model</span></td>"
+        f"<td width='42%' valign='top'><span class='caption'>SECOND OPINION · {_e(second_name.upper())}</span><br>"
+        f"<span style='font-size:13pt; font-weight:bold; color:{verdict_color}'>{_e(verdict)}</span><br>"
+        f"<span>{_e(verdict_text)}</span></td></tr></table>")
+
+    # Image and heatmap side by side.
+    parts += ["<h2>Image and heatmap</h2>",
+              "<table width='100%' cellspacing='0' cellpadding='0'><tr>"
+              "<td width='50%' align='center'><img src='img://input' width='300' height='300'></td>"
+              "<td width='50%' align='center'><img src='img://cam' width='300' height='300'></td></tr>"
+              "<tr><td align='center' class='small' style='padding-top:4px'>Analysed image</td>"
+              f"<td align='center' class='small' style='padding-top:4px'>Heatmap for "
+              f"{_e(display_name(cam.target_index))}</td></tr></table>",
+              f"<p class='small'>{_e(HEATMAP_TEXT)}"
+              + (" This heatmap is blank: no region stood out, so it carries no location information."
+                 if cam.is_uniform else "") + "</p>"]
+
+    # Scores for all groups, as bars.
+    parts.append("<h2>Scores for all groups</h2><table width='100%' class='grid' cellspacing='0'>")
+    for i, c in enumerate(CLASSES):
+        top = i == p.predicted_index
+        weight = "bold" if top else "normal"
+        doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(f"img://bar{i}"),
+                        _bar_image(p.probabilities[i], TEAL if top else "#9FB2BE"))
+        parts.append(f"<tr><td width='24%' style='font-weight:{weight}'>{_e(display_name(c))}</td>"
+                     f"<td width='62%' valign='middle'><img src='img://bar{i}' width='{BAR_W}' height='{BAR_H}'>"
+                     f"</td><td width='14%' align='right' style='font-weight:{weight}'>{p.probabilities[i]:.1%}"
+                     "</td></tr>")
+    parts.append("</table>")
+
+    # Case details.
+    rows = [("File name", img.file_name), ("Image size", f"{img.width} × {img.height} px"),
+            ("Analysed", created.strftime("%Y-%m-%d %H:%M %Z")), ("Main model", main_name),
+            ("Second opinion", second_name)]
+    parts.append("<h2>Case details</h2><table width='100%' class='grid' cellspacing='0'>")
+    parts += [f"<tr><td width='24%' class='muted'>{_e(k)}</td><td>{_e(v)}</td></tr>" for k, v in rows]
+    parts.append("</table>")
     if img.warnings:
-        parts.append("<p class='note'><b>Image notes:</b> " + _e(" ".join(img.warnings)) + "</p>")
-    if evaluation is not None:
-        ev = evaluation.models[result.main_key]
-        m = ev.metrics
-        correct = int(np.trace(np.asarray(m.confusion)))
-        ci = ev.saved_metrics.get("test", {}).get("ci95_bootstrap", {}).get("accuracy")
-        ci_text = f"; 95% range {ci[0]:.1%} to {ci[1]:.1%}" if ci else ""
-        parts += ["<h2>3. Overall performance (not about this image)</h2>",
-                  f"<p>On {m.n:,} held-out test images that were not used to build it, {_e(main_name)} gave the "
-                  f"correct result for {correct:,} ({m.accuracy:.1%}{ci_text}). These figures describe the "
-                  "analysis in general; they do not indicate how reliable the result above is. They come from "
-                  "public research image collections and may be optimistic for images from other hospitals or "
-                  "scanners.</p>"]
-    parts.append(f"<p class='disc'>{_e(DISCLAIMER)}</p></body></html>")
+        parts.append("<p class='small'><b>Image notes:</b> " + _e(" ".join(img.warnings)) + "</p>")
+
+    parts.append(f"<p class='small' style='margin-top:18px'>Generated by {_e(APP_NAME)} {_e(__version__)} on "
+                 f"{_e(now.strftime('%Y-%m-%d %H:%M'))}.</p></body></html>")
     return "".join(parts)
 
 
-def write_pdf_report(path: str | Path, result: AnalysisResult, service: AnalysisService,
-                     evaluation: EvaluationBundle | None) -> Path:
+def write_pdf_report(path: str | Path, result: AnalysisResult, service: AnalysisService) -> Path:
     out = Path(path)
     if out.suffix.lower() != ".pdf":
         out = out.with_suffix(".pdf")
@@ -140,7 +168,7 @@ def write_pdf_report(path: str | Path, result: AnalysisResult, service: Analysis
     tmp = out.with_name(f".{out.stem}.{uuid.uuid4().hex[:8]}.tmp.pdf")
     try:
         doc = QTextDocument()
-        doc.setHtml(build_report_html(result, service, evaluation, doc))
+        doc.setHtml(build_report_html(result, service, doc))
         writer = QPdfWriter(str(tmp))
         writer.setTitle(f"{APP_NAME} analysis report — {result.image.file_name}")
         writer.setCreator(f"{APP_NAME} {__version__}")

@@ -21,7 +21,6 @@ from brainmri.core.device import DeviceInfo, resolve_device
 from brainmri.core.errors import BrainMRIError
 from brainmri.core.evaluation import EvaluationBundle, load_evaluation_bundle
 from brainmri.core.gradcam import GradCamResult
-from brainmri.core.labels import display_name
 from brainmri.core.model_specs import MODEL_KEYS, MODEL_SPECS, other_model
 from brainmri.core.models import LoadedModel, ModelRegistry
 from brainmri.core.preprocessing import LoadedImage, load_gray_original, load_image
@@ -91,7 +90,7 @@ class AppController(QObject):
     recordOpened = Signal(str)  # noqa: N815 - page key to show
     historyChanged = Signal()  # noqa: N815
     busyChanged = Signal(bool)  # noqa: N815
-    statusMessage = Signal(str)  # noqa: N815
+    notice = Signal(str)  # short confirmation shown briefly over the content (saved, exported, deleted)
     errorOccurred = Signal(str, str)  # noqa: N815 - title, message
 
     def __init__(self, settings: AppSettings, log_file: Path | None,
@@ -159,11 +158,6 @@ class AppController(QObject):
             return "failed"
         return "ready" if len(ready) == len(MODEL_KEYS) else "limited"
 
-    def engine_status(self) -> str:
-        return {"starting": "Preparing the analysis engine…", "ready": "Ready",
-                "limited": "Ready · second opinion unavailable",
-                "failed": "The analysis engine could not be started"}[self.engine_state]
-
     def start(self) -> None:
         self.load_evaluation()
         self.load_models(self.settings.device_preference)
@@ -183,7 +177,6 @@ class AppController(QObject):
         for st in self.models.values():
             st.state, st.error, st.model = ModelState.LOADING, None, None
         self.modelsChanged.emit()
-        self.statusMessage.emit("Preparing the analysis engine…")
         factory, history = self._registry_factory, self.history
 
         def work():
@@ -206,7 +199,6 @@ class AppController(QObject):
             for st in self.models.values():
                 if st.error:
                     log.error("Model %s unavailable: %s", st.key, st.error)
-            self.statusMessage.emit(self.engine_status())
             if self._deferred_open is not None:
                 record_id, page = self._deferred_open
                 self._deferred_open = None
@@ -218,7 +210,6 @@ class AppController(QObject):
                 st.state, st.error = ModelState.FAILED, message
             self.models_loading = False
             self.modelsChanged.emit()
-            self.statusMessage.emit(self.engine_status())
             self.errorOccurred.emit("Analysis engine unavailable", ENGINE_FAILED_TEXT)
 
         self.runner.submit("preparing the analysis engine", work, done, failed)
@@ -253,21 +244,34 @@ class AppController(QObject):
         self.runner.submit("reading the image", work, on_done, on_error, compute=False)
 
     def analyze(self, image: LoadedImage, on_error: Callable[[str], None] | None = None) -> bool:
+        """Analyse ``image`` with the main model and keep the result in the history automatically."""
         if not self.analysis_ready or self.service is None:
             return False
         service, main_key = self.service, self.main_key
-        self.statusMessage.emit(f"Analysing {image.file_name}…")
 
-        def done(result: AnalysisResult) -> None:
+        def work() -> tuple[AnalysisResult, str | None]:
+            result = service.analyze(image, main_key)
+            try:
+                service.save(result)
+            except BrainMRIError as e:          # the result is still shown; the user can retry saving
+                log.error("Could not save analysis of %s: %s", image.file_name, e)
+                return result, str(e)
+            return result, None
+
+        def done(payload: tuple[AnalysisResult, str | None]) -> None:
+            result, save_error = payload
             self.result = result
-            p = result.main
-            self.statusMessage.emit(f"Analysis complete: {display_name(p.predicted_index)} "
-                                    f"({p.confidence:.1%} confidence)")
             self.resultChanged.emit()
             self.analysisFinished.emit()
+            if save_error is None:
+                self.notice.emit(f"Saved to history as analysis #{result.record_id}")
+                self.historyChanged.emit()
+            else:
+                self.errorOccurred.emit("Could not save the analysis",
+                                        f"{save_error}\n\nThe result is shown but is not in the history yet; "
+                                        "use “Save to history” to try again.")
 
-        self.runner.submit("analysing the image", lambda: service.analyze(image, main_key), done,
-                           on_error or self._error("Analysis failed"))
+        self.runner.submit("analysing the image", work, done, on_error or self._error("Analysis failed"))
         return True
 
     def render_cam(self, result: AnalysisResult, model_key: str, target: int, alpha: float,
@@ -309,7 +313,7 @@ class AppController(QObject):
             return
 
         def done(record_id: int) -> None:
-            self.statusMessage.emit(f"Saved as analysis #{record_id}")
+            self.notice.emit(f"Saved to history as analysis #{record_id}")
             self.historyChanged.emit()
             self.resultChanged.emit()
 
@@ -322,14 +326,13 @@ class AppController(QObject):
         service = self.service
         if result is None or service is None:
             return False
-        evaluation = self.evaluation
 
         def done(out: Path) -> None:
-            self.statusMessage.emit(f"PDF report written to {out}")
+            self.notice.emit(f"PDF report saved: {out.name}")
             if on_done:
                 on_done(out)
 
-        self.runner.submit("writing the PDF report", lambda: write_pdf_report(path, result, service, evaluation),
+        self.runner.submit("writing the PDF report", lambda: write_pdf_report(path, result, service),
                            done, self._error("PDF export failed"))
         return True
 
@@ -349,7 +352,7 @@ class AppController(QObject):
             return out
 
         def done(p: Path) -> None:
-            self.statusMessage.emit(f"Heatmap image saved to {p}")
+            self.notice.emit(f"Heatmap image saved: {p.name}")
             if on_done:
                 on_done(p)
 
@@ -363,7 +366,7 @@ class AppController(QObject):
         service = self.service
         if service is None:
             self._deferred_open = (record_id, page)
-            self.statusMessage.emit(f"Analysis #{record_id} will open when the analysis engine is ready…")
+            self.notice.emit(f"Analysis #{record_id} will open when the analysis engine is ready")
             return
 
         def done(result: AnalysisResult) -> None:
@@ -381,13 +384,12 @@ class AppController(QObject):
         if service is None:
             self.errorOccurred.emit("PDF export", "Reports can be exported once the analysis engine is ready.")
             return
-        evaluation = self.evaluation
 
         def work() -> Path:
-            return write_pdf_report(path, service.open_saved(record_id), service, evaluation)
+            return write_pdf_report(path, service.open_saved(record_id), service)
 
         def done(out: Path) -> None:
-            self.statusMessage.emit(f"PDF report written to {out}")
+            self.notice.emit(f"PDF report saved: {out.name}")
             if on_done:
                 on_done(out)
 
@@ -408,7 +410,7 @@ class AppController(QObject):
                 self.result.record_id = None
                 self.result.gradcam_file = None
                 self.resultChanged.emit()
-            self.statusMessage.emit(f"Deleted {n} saved analys{'is' if n == 1 else 'es'}")
+            self.notice.emit(f"Deleted {n} saved analys{'is' if n == 1 else 'es'}")
             self.historyChanged.emit()
             if on_done:
                 on_done(n)

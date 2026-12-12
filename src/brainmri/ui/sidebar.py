@@ -4,7 +4,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from brainmri import APP_NAME
 from brainmri.ui import icons
@@ -15,6 +24,7 @@ from brainmri.ui.widgets.basic import label, plain_tooltip
 # Status dot colours on the navy sidebar (all >= 3:1 against it).
 _ENGINE = {"starting": ("Preparing…", "#F5C451"), "ready": ("Ready", "#4FD1A5"),
            "limited": ("Ready", "#4FD1A5"), "failed": ("Unavailable", "#FF8A94")}
+_WORKING = ("Working…", "#3FBFC4")
 
 
 class Sidebar(QFrame):
@@ -82,9 +92,22 @@ class Sidebar(QFrame):
         footer.addLayout(row)
         self.detail_label = label("", "side-small")
         footer.addWidget(self.detail_label)
+        footer.addSpacing(Space.XS)
+        # Indeterminate activity line while background work runs (analysis, heatmap, export); the space is kept
+        # so the footer does not jump.
+        self.busy_bar = QProgressBar()
+        self.busy_bar.setRange(0, 0)
+        self.busy_bar.setTextVisible(False)
+        self.busy_bar.setAccessibleName("Working")
+        policy = self.busy_bar.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.busy_bar.setSizePolicy(policy)
+        self.busy_bar.hide()
+        footer.addWidget(self.busy_bar)
         lay.addLayout(footer)
 
         controller.modelsChanged.connect(self.refresh)
+        controller.busyChanged.connect(self.refresh)
         self.refresh()
 
     def set_current(self, key: str) -> None:
@@ -92,10 +115,12 @@ class Sidebar(QFrame):
         if b is not None:
             b.setChecked(True)
 
-    def refresh(self) -> None:
+    def refresh(self, *_args) -> None:
         c = self._controller
         state = c.engine_state
-        text, color = _ENGINE[state]
+        working = c.busy and state in ("ready", "limited")
+        text, color = _WORKING if working else _ENGINE[state]
+        self.busy_bar.setVisible(c.busy)
         self.status_label.setText(text)
         self.dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
         if state == "limited":

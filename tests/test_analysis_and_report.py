@@ -9,9 +9,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 from brainmri.core.device import resolve_device
-from brainmri.core.evaluation import load_evaluation_bundle
 from brainmri.core.labels import display_name
-from brainmri.paths import evaluation_dir
 from brainmri.services.analysis import AnalysisService
 from brainmri.storage.history import HistoryStore
 
@@ -62,17 +60,20 @@ def test_pdf_report_content(service, phantom_file, tmp_path, qapp):
     from brainmri.services.report import write_pdf_report
     res = service.analyze(service.open_image(phantom_file))
     service.save(res)
-    out = write_pdf_report(tmp_path / "report", res, service, load_evaluation_bundle(evaluation_dir()))
+    out = write_pdf_report(tmp_path / "report", res, service)
     assert out.suffix == ".pdf" and out.read_bytes()[:5] == b"%PDF-"
+    assert len(PdfReader(out).pages) == 1                         # the whole report fits on one page
     text = re.sub(r"\s+", " ", " ".join(page.extract_text() for page in PdfReader(out).pages))
-    for needle in ("Analysis Report", "Research and education use only", "not a medical device",
-                   display_name(res.primary.predicted_index), "Heatmap for", "Second opinion",
-                   "held-out test images", "phantom_portrait.png", "1,042"):
+    for needle in ("Brain MRI analysis report", display_name(res.primary.predicted_index), "Heatmap for",
+                   "Scores for all groups", "Case details", "phantom_portrait.png"):
         assert needle in text, needle
     # The models are named (main result and second opinion); no layer, hash, training or statistics jargon.
-    assert "Result of the ConvNeXt V2 Tiny model" in text and "Second opinion (ResNet-50)" in text
+    assert "Result of the ConvNeXt V2 Tiny model" in text and "SECOND OPINION · RESNET-50" in text
     for term in ("Grad-CAM", "softmax", "epoch", "timm", "SHA-256", "McNemar", "layer", "baseline", "inference"):
         assert term.lower() not in text.lower(), term
+    # The overall-performance section and the disclaimer were removed from the report in 0.3.1.
+    for gone in ("Overall performance", "held-out", "Research and education", "medical device"):
+        assert gone.lower() not in text.lower(), gone
 
 
 def test_gradcam_png_export(service, phantom_file):
@@ -80,20 +81,6 @@ def test_gradcam_png_export(service, phantom_file):
     cam = service.gradcam(res, "resnet50", 2)
     data = service.gradcam_png(res, cam)
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-def test_report_performance_sentence_uses_the_recomputed_figures(service, phantom_file, qapp):
-    """The report's overall-performance sentence comes from the bundled evaluation, never from typed-in numbers."""
-    from PySide6.QtGui import QTextDocument
-
-    from brainmri.services.report import build_report_html
-    res = service.analyze(service.open_image(phantom_file))
-    bundle = load_evaluation_bundle(evaluation_dir())
-    m = bundle.models["convnextv2_tiny"].metrics
-    correct = int(np.trace(m.confusion))
-    html = build_report_html(res, service, bundle, QTextDocument())
-    assert f"correct result for {correct:,} ({m.accuracy:.1%}" in html and f"On {m.n:,} held-out" in html
-    assert "Overall performance" not in build_report_html(res, service, None, QTextDocument())
 
 
 def test_device_label_is_the_same_everywhere(service, phantom_file, qapp):
@@ -124,8 +111,8 @@ def test_main_model_choice_drives_result_save_reopen_and_report(service, phantom
     assert rec.gradcam_file.startswith("gradcam_resnet50_")
     again = service.open_saved(rid)
     assert again.main_key == "resnet50" and again.main.probabilities == res.main.probabilities
-    out = write_pdf_report(tmp_path / "r.pdf", again, service, load_evaluation_bundle(evaluation_dir()))
+    out = write_pdf_report(tmp_path / "r.pdf", again, service)
     text = re.sub(r"\s+", " ", " ".join(page.extract_text() for page in PdfReader(out).pages))
-    assert "Result of the ResNet-50 model" in text and "Second opinion (ConvNeXt V2 Tiny)" in text
+    assert "Result of the ResNet-50 model" in text and "SECOND OPINION · CONVNEXT V2 TINY" in text
     with pytest.raises(ValueError):
         service.analyze(image, "unknown")

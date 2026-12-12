@@ -98,6 +98,10 @@ jobs:
           $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
           Write-Host "desktop shortcut: $lnk -> $target"
           if ($target -ne "$dir\BrainMRI-AI.exe") { Write-Host "desktop shortcut points to $target"; exit 1 }
+          $item = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf))
+          $aumid = $item.ExtendedProperty('System.AppUserModel.ID')
+          Write-Host "desktop shortcut AppUserModelID: $aumid"
+          if ($aumid -ne 'BrainMRI-AI') { Write-Host "the shortcut's AppUserModelID does not match the app's"; exit 1 }
           ./packaging/run_exe.ps1 -Exe "$dir\BrainMRI-AI.exe" -Arguments '--self-test', "$PWD\selftest-installed.json" -TimeoutSeconds 600 -EvidenceDir evidence\selftest-installed
           $code = $LASTEXITCODE
           if (Test-Path selftest-installed.json) { uv run python packaging/check_selftest.py selftest-installed.json tests/golden/phantom_outputs.json } else { Write-Host "no self-test report" }

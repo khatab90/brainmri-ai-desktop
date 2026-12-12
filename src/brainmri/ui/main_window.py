@@ -1,6 +1,7 @@
-"""Main window: sidebar navigation, stacked pages, keyboard shortcuts, status bar and clean shutdown.
+"""Main window: sidebar navigation, stacked pages, keyboard shortcuts, notices and clean shutdown.
 
-There is no menu bar: every command is a button on its screen, and the shortcuts below work everywhere.
+There is no menu bar and no status bar: every command is a button on its screen, the shortcuts below work
+everywhere, background activity shows in the sidebar footer and confirmations appear briefly as a notice.
 """
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import logging
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QProgressBar, QStackedWidget, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QWidget
 
 from brainmri import APP_NAME
 from brainmri.ui import dialogs, icons
@@ -24,6 +25,7 @@ from brainmri.ui.pages.workspace import WorkspacePage
 from brainmri.ui.sidebar import Sidebar
 from brainmri.ui.theme import MIN_WINDOW
 from brainmri.ui.widgets.page import Page
+from brainmri.ui.widgets.toast import Toast
 
 log = logging.getLogger(__name__)
 
@@ -69,15 +71,15 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
             self.stack.addWidget(page)
 
-        self._build_status_bar()
+        self.toast = Toast(self.stack)
         self._build_shortcuts()
         settings_page = self.pages["settings"]
         settings_page.aboutRequested.connect(self.show_about)
         controller.analysisFinished.connect(lambda: self.navigate("workspace"))
         controller.recordOpened.connect(self.navigate)
         controller.errorOccurred.connect(self.show_error)
-        controller.statusMessage.connect(self.status_text.setText)
-        controller.busyChanged.connect(self._busy_changed)
+        controller.notice.connect(self.toast.show_message)
+        controller.busyChanged.connect(self._update_actions)
         controller.modelsChanged.connect(self._update_actions)
         controller.resultChanged.connect(self._update_actions)
 
@@ -88,19 +90,6 @@ class MainWindow(QMainWindow):
         self._update_actions()
 
     # -- chrome ---------------------------------------------------------------------------------
-    def _build_status_bar(self) -> None:
-        bar = self.statusBar()
-        bar.setSizeGripEnabled(True)
-        self.status_text = QLabel("Starting…")
-        self.status_text.setTextFormat(Qt.TextFormat.PlainText)  # status messages contain file paths
-        bar.addWidget(self.status_text, 1)
-        self.busy_bar = QProgressBar()
-        self.busy_bar.setRange(0, 0)
-        self.busy_bar.setFixedWidth(140)
-        self.busy_bar.setTextVisible(False)
-        self.busy_bar.hide()
-        bar.addPermanentWidget(self.busy_bar)
-
     def _build_shortcuts(self) -> None:
         self.act_open = self._action("Open image…", QKeySequence.StandardKey.Open, self._open_image)
         self.act_analyze = self._action("Analyze", QKeySequence("Ctrl+Return"), lambda: self.pages["new"].analyze())
@@ -125,10 +114,6 @@ class MainWindow(QMainWindow):
     def _open_image(self) -> None:
         self.navigate("new")
         self.pages["new"].browse()
-
-    def _busy_changed(self, busy: bool) -> None:
-        self.busy_bar.setVisible(busy)
-        self._update_actions()
 
     def _update_actions(self, *_args) -> None:
         r = self.c.result
@@ -170,7 +155,6 @@ class MainWindow(QMainWindow):
     # -- lifecycle ------------------------------------------------------------------------------
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self.c.settings.window_geometry = self.saveGeometry()
-        self.status_text.setText("Finishing background work…")
         if not self.c.shutdown(SHUTDOWN_TIMEOUT_MS):
             log.warning("Closing while background work is still running")
         event.accept()

@@ -264,9 +264,7 @@ def test_end_to_end_analysis_in_the_window(window, qtbot, tmp_path, phantom):
     assert results.probabilities() == pytest.approx(expected, abs=1e-4)
     assert results.predicted_text() == display_name(max(range(len(CLASSES)), key=expected.__getitem__))
 
-    qtbot.waitUntil(results.save_button.isEnabled, timeout=60_000)
-    results.save_button.click()
-    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)
+    qtbot.waitUntil(lambda: c.result.record_id is not None, timeout=60_000)   # saved automatically
     assert c.history.count() == 1
     w.navigate("history")
     qtbot.waitUntil(lambda: w.pages["history"].table.rowCount() == 1, timeout=10_000)

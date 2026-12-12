@@ -280,15 +280,15 @@ QTableView::item { padding: 4px 8px; border: none; }
 QHeaderView::section { background: $HEADER_ROW; color: $TEXT_SECONDARY; font-weight: 600; font-size: ${CAPTION}px;
     border: none; border-bottom: 1px solid $BORDER; padding: 8px; }
 
-/* ---- progress, status bar, scrollbars ---- */
+/* ---- progress, notices, scrollbars ---- */
 QProgressBar { background: $TRACK; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }
 QProgressBar::chunk { background: $PRIMARY; border-radius: 4px; }
 QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
 QScrollBar::handle:horizontal { background: #C2CFD7; border-radius: 4px; min-width: 32px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
-QStatusBar { background: $SURFACE; border-top: 1px solid $BORDER; }
-QStatusBar QLabel { color: $TEXT_SECONDARY; font-size: ${CAPTION}px; padding: 0px 8px; }
-QStatusBar::item { border: none; }
+QLabel#Toast { background: $SIDEBAR; color: #FFFFFF; border-radius: 8px; padding: 10px 18px; }
+#Sidebar QProgressBar { background: $SIDEBAR_BORDER; border-radius: 1px; max-height: 3px; min-height: 3px; }
+#Sidebar QProgressBar::chunk { background: $SIDEBAR_ACCENT; border-radius: 1px; }
 QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
 QScrollBar::handle:vertical { background: #C2CFD7; border-radius: 4px; min-height: 32px; }
 QScrollBar::handle:vertical:hover { background: #A4B5C0; }
